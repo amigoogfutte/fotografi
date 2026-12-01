@@ -1,0 +1,13 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Fotografi",
+        "description": "Billeder og videoer fra NAS'en – sorteret efter år, måneder, steder, mapper og kameraer. Appen findes i sidemenuen under Fotografi – billedmappen vælges under ⚙️ i appen."
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Fotografi er allerede sat op."
+    }
+  }
+}

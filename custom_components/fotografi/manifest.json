@@ -1,0 +1,14 @@
+{
+  "domain": "fotografi",
+  "name": "Fotografi",
+  "codeowners": ["@amigoogfutte"],
+  "config_flow": true,
+  "dependencies": ["http", "frontend"],
+  "documentation": "https://github.com/amigoogfutte/Fotografi",
+  "integration_type": "service",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/amigoogfutte/Fotografi/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "1.0.0"
+}

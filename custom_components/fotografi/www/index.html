@@ -1,0 +1,1143 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Fotografi">
+<meta name="theme-color" content="#0d0f14">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Fotografi</title>
+<style>
+  :root{
+    --bg:#0d0f14; --panel:#171a22; --panel2:#1f2330; --line:#2a2f3d; --txt:#eef0f4; --muted:#98a1b3;
+    --acc:#ff8a5b; --acc2:#ffb08a; --rod:#ff5d5d; --groen:#3ecf8e; --gul:#ffcf4a;
+    --top:env(safe-area-inset-top,0px); --bund:env(safe-area-inset-bottom,0px);
+    --cols:4; --gap:2px;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ margin:0; background:var(--bg); color:var(--txt); font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif; }
+  body{ min-height:100vh; padding-bottom:calc(30px + var(--bund)); }
+  body.laast{ overflow:hidden; }
+  button{ font:inherit; color:inherit; }
+  a{ color:var(--acc2); }
+  .hidden{ display:none !important; }
+  .muted{ color:var(--muted); font-size:13px; }
+
+  /* ---------- top ---------- */
+  header{ position:sticky; top:0; z-index:20; background:rgba(13,15,20,.92); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+          padding:calc(10px + var(--top)) 12px 8px; border-bottom:1px solid #1a1e28; }
+  .toprow{ display:flex; gap:10px; align-items:center; }
+  .logo{ font-weight:800; font-size:20px; letter-spacing:.3px; white-space:nowrap; cursor:pointer; user-select:none; }
+  .logo span{ color:var(--acc); }
+  @media (max-width:430px){ .logo .lang{ display:none; } }
+  .soeg{ flex:1; position:relative; min-width:0; }
+  .soeg input[type=search]{ width:100%; background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:12px; padding:9px 34px; font:inherit; outline:none; }
+  .soeg input:focus{ border-color:var(--acc); }
+  .soeg .ik{ position:absolute; left:11px; top:50%; transform:translateY(-50%); opacity:.6; pointer-events:none; }
+  .soeg .ryd{ position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:0; opacity:.7; cursor:pointer; padding:6px; }
+  .ikonknap{ background:var(--panel); border:1px solid var(--line); border-radius:12px; width:40px; height:40px; cursor:pointer; font-size:18px; flex:none; }
+  .chips{ display:flex; gap:7px; overflow-x:auto; padding:10px 0 2px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar{ display:none; }
+  .chip{ flex:none; background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:6px 13px; cursor:pointer; white-space:nowrap; font-size:14px; }
+  .chip[aria-pressed="true"]{ background:var(--acc); color:#1a0e08; border-color:var(--acc); font-weight:600; }
+  .chip .n{ opacity:.6; font-size:12px; margin-left:4px; }
+
+  #syncBar{ margin:10px 12px 0; padding:10px 12px; border-radius:12px; background:#3a2a10; color:#ffd98a; cursor:pointer; font-size:14px; }
+  #syncBar.error{ background:#3b1717; color:#ffb4b4; }
+  #syncBar.info{ background:#16283a; color:#a9d4ff; }
+
+  main{ padding:4px 0 0; }
+  .banner{ margin:10px 12px; padding:12px 14px; border-radius:14px; background:var(--panel); border:1px solid var(--line); }
+  .banner h3{ margin:0 0 4px; font-size:15px; }
+  .banner p{ margin:4px 0; color:var(--muted); font-size:14px; }
+  .progress{ height:6px; background:var(--panel2); border-radius:3px; overflow:hidden; margin:6px 0; }
+  .progress i{ display:block; height:100%; background:var(--acc); transition:width .4s; }
+
+  /* ---------- værktøjslinje ---------- */
+  .vaerktoej{ display:flex; gap:8px; align-items:center; padding:10px 12px 6px; flex-wrap:wrap; }
+  .vaerktoej h1{ font-size:20px; margin:0; line-height:1.2; }
+  .vaerktoej .tael{ color:var(--muted); font-size:13px; margin-right:auto; }
+  .vaerktoej .hoejre{ display:flex; gap:6px; align-items:center; margin-left:auto; flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; max-width:100%; }
+  .vaerktoej .hoejre::-webkit-scrollbar{ display:none; }
+  @media (max-width:700px){ .vaerktoej .hoejre{ margin-left:0; width:100%; } .vaerktoej .hoejre .seg{ flex:none; } }
+  .tilbage{ background:none; border:0; color:var(--acc2); cursor:pointer; font-size:15px; padding:4px 0; }
+  .seg{ display:inline-flex; background:var(--panel); border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  .seg button{ background:none; border:0; padding:6px 11px; cursor:pointer; font-size:14px; }
+  .seg button[aria-pressed="true"]{ background:var(--acc); color:#1a0e08; font-weight:600; }
+  .lilleknap{ background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:6px 10px; cursor:pointer; font-size:14px; white-space:nowrap; }
+  select, input[type=text], input[type=search]{ background:var(--panel); border:1px solid var(--line); color:var(--txt); border-radius:10px; padding:7px 9px; font:inherit; font-size:14px; }
+
+  /* ---------- billedgitter ---------- */
+  .mndhoved{ position:sticky; top:var(--hh,100px); z-index:5; background:rgba(13,15,20,.88); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); font-size:18px; font-weight:700; padding:10px 12px 6px; }
+  .dag{ content-visibility:auto; contain-intrinsic-size:auto 300px; }
+  .dag h3{ font-size:14px; font-weight:600; margin:0; padding:12px 12px 6px; display:flex; gap:8px; align-items:baseline; }
+  .dag h3 .dato{ white-space:nowrap; }
+  .dag h3 .sted{ min-width:0; flex:1; color:var(--muted); font-weight:400; font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .dag h3 .vaelgdag{ margin-left:auto; background:none; border:0; color:var(--acc2); cursor:pointer; font-size:13px; }
+  .gitter{ display:grid; grid-template-columns:repeat(var(--cols),1fr); gap:var(--gap); }
+  .flise{ position:relative; aspect-ratio:1; background:var(--panel2); overflow:hidden; cursor:pointer; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .flise img{ width:100%; height:100%; object-fit:cover; display:block; opacity:0; transition:opacity .25s; }
+  .flise img.ok{ opacity:1; }
+  .flise.fejl::after{ content:"🖼️"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center; opacity:.35; font-size:22px; }
+  .flise .vid{ position:absolute; right:4px; bottom:4px; font-size:11px; font-weight:600; background:rgba(0,0,0,.6); border-radius:6px; padding:1px 5px; }
+  .flise .hjerte{ position:absolute; left:5px; bottom:3px; font-size:13px; color:#fff; text-shadow:0 1px 3px #000; }
+  .flise .flueben{ display:none; }
+  body.vaelger .flise .flueben{ display:flex; position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:2px solid #fff; background:rgba(0,0,0,.25); align-items:center; justify-content:center; font-size:13px; box-shadow:0 0 3px rgba(0,0,0,.6); }
+  .flise.valgt .flueben{ background:var(--acc) !important; border-color:var(--acc) !important; color:#1a0e08; }
+  .flise.valgt img{ transform:scale(.88); border-radius:6px; }
+  .flise:hover img.ok{ filter:brightness(1.08); }
+
+  /* ---------- gruppefliser (år, måneder, steder, mapper, albums …) ---------- */
+  .grupper{ display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; padding:6px 12px 12px; }
+  @media (min-width:900px){ .grupper{ grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); } }
+  .grupper.smal{ grid-template-columns:repeat(auto-fill,minmax(105px,1fr)); }
+  .gflise{ position:relative; aspect-ratio:1; border-radius:14px; overflow:hidden; background:var(--panel2); cursor:pointer; box-shadow:0 3px 10px rgba(0,0,0,.35); }
+  .gflise img{ width:100%; height:100%; object-fit:cover; display:block; transition:transform .2s; }
+  .gflise:hover img{ transform:scale(1.04); }
+  .gflise .gt{ position:absolute; left:0; right:0; bottom:0; padding:28px 10px 9px; background:linear-gradient(transparent,rgba(0,0,0,.85)); }
+  .gflise .gt b{ display:block; font-size:16px; line-height:1.15; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .gflise .gt span{ font-size:12px; color:#d6dae3; }
+  .gflise .ikon{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:46px; opacity:.5; }
+  .gflise.ny{ border:2px dashed var(--line); background:none; box-shadow:none; display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--muted); }
+  .gflise.ny b{ font-size:34px; color:var(--acc); }
+  .afsnit{ font-size:17px; font-weight:700; margin:16px 12px 2px; display:flex; gap:8px; align-items:baseline; }
+  .afsnit .muted{ font-weight:400; }
+  .raekke{ display:flex; gap:8px; overflow-x:auto; padding:4px 12px 10px; scrollbar-width:none; }
+  .raekke::-webkit-scrollbar{ display:none; }
+  .raekke .gflise{ width:150px; flex:none; }
+  .tom{ padding:40px 20px; text-align:center; color:var(--muted); }
+  .krumme{ display:flex; gap:4px; flex-wrap:wrap; align-items:center; padding:0 12px; font-size:14px; color:var(--muted); }
+  .krumme button{ background:none; border:0; color:var(--acc2); cursor:pointer; padding:2px 0; font-size:14px; }
+
+  /* ---------- kort ---------- */
+  #kortet{ height:calc(100vh - var(--hh,100px) - 4px); height:calc(100dvh - var(--hh,100px) - 4px); background:#1a1d24; }
+  .kpin{ position:relative; width:52px; height:52px; border-radius:10px; border:2px solid #fff; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.6); background:#333; }
+  .kpin img{ width:100%; height:100%; object-fit:cover; }
+  .kpin b{ position:absolute; right:-1px; top:-1px; background:var(--acc); color:#1a0e08; font-size:11px; border-radius:0 0 0 8px; padding:1px 5px; }
+  .kpin.en{ width:42px; height:42px; }
+  .leaflet-container{ font:inherit; }
+
+  /* ---------- fremviser ---------- */
+  #fv{ position:fixed; inset:0; z-index:60; background:#000; touch-action:none; }
+  #fv .scene{ position:absolute; inset:0; overflow:hidden; display:flex; align-items:center; justify-content:center; }
+  #fv .scene.zoom{ overflow:auto; touch-action:auto; display:block; }
+  #fv .scene img.hoved, #fv .scene video{ max-width:100%; max-height:100%; object-fit:contain; transition:opacity .35s; user-select:none; -webkit-user-select:none; }
+  #fv .scene.zoom img.hoved{ max-width:none; max-height:none; width:250%; }
+  #fv .scene img.slor{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; filter:blur(10px); opacity:.6; }
+  #fv .fvtop{ position:absolute; top:0; left:0; right:0; z-index:3; display:flex; align-items:center; gap:8px; padding:calc(8px + var(--top)) 10px 22px; background:linear-gradient(rgba(0,0,0,.75),transparent); transition:opacity .3s; }
+  #fv .fvtop .ft{ flex:1; min-width:0; }
+  #fv .fvtop .ft b{ display:block; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #fv .fvtop .ft span{ font-size:12px; color:#c9ced8; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .rund{ width:40px; height:40px; border-radius:50%; border:0; background:rgba(40,40,40,.7); color:#fff; font-size:18px; cursor:pointer; flex:none; backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  .rund.on{ color:#ff6b8a; }
+  #fv .fvbund{ position:absolute; left:0; right:0; bottom:0; z-index:3; display:flex; justify-content:center; gap:10px; padding:26px 10px calc(14px + var(--bund)); background:linear-gradient(transparent,rgba(0,0,0,.7)); transition:opacity .3s; }
+  #fv.rolig .fvtop, #fv.rolig .fvbund, #fv.rolig .pil{ opacity:0; pointer-events:none; }
+  #fv .pil{ position:absolute; top:50%; transform:translateY(-50%); z-index:3; width:46px; height:46px; border-radius:50%; border:0; background:rgba(40,40,40,.55); color:#fff; font-size:22px; cursor:pointer; transition:opacity .3s; }
+  #fv .pil.v{ left:12px; } #fv .pil.h{ right:12px; }
+  @media (hover:none){ #fv .pil{ display:none; } }
+  #fv .info{ position:absolute; left:0; right:0; bottom:0; z-index:4; background:rgba(23,26,34,.97); border-radius:18px 18px 0 0; padding:16px 18px calc(18px + var(--bund)); max-height:62vh; overflow-y:auto; touch-action:pan-y; }
+  @media (min-width:900px){ #fv .info{ left:auto; top:calc(62px + var(--top)); width:360px; border-radius:16px 0 0 0; max-height:none; } #fv.medinfo .scene{ right:360px; } #fv.medinfo .pil.h{ right:372px; } }
+  .info .r{ display:flex; gap:12px; padding:8px 0; border-bottom:1px solid #262b38; font-size:14px; }
+  .info .r .i{ width:22px; text-align:center; flex:none; }
+  .info .r .v{ flex:1; min-width:0; overflow-wrap:anywhere; }
+  .info .r .v small{ display:block; color:var(--muted); font-size:12px; }
+  .info .minikort{ height:150px; border-radius:12px; overflow:hidden; margin-top:10px; background:#222; }
+  .diasbar{ position:absolute; top:calc(60px + var(--top)); left:50%; transform:translateX(-50%); z-index:3; background:rgba(30,30,30,.8); border-radius:999px; padding:5px 14px; font-size:13px; transition:opacity .3s; }
+  #fv.rolig .diasbar{ opacity:0; }
+
+  /* ---------- vælg-tilstand ---------- */
+  #valgbar{ position:fixed; left:10px; right:10px; bottom:calc(10px + var(--bund)); z-index:50; background:#1f2533; border:1px solid #333b4f; border-radius:16px; padding:8px 10px; display:flex; gap:6px; align-items:center; box-shadow:0 8px 24px rgba(0,0,0,.5); max-width:640px; margin:0 auto; flex-wrap:wrap; }
+  #valgbar .vt{ font-weight:600; margin-right:auto; padding-left:4px; }
+  body.vaelger, body.tvaktiv{ padding-bottom:calc(90px + var(--bund)); }
+
+  /* ---------- dialoger ---------- */
+  .dialog{ position:fixed; inset:0; z-index:70; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; justify-content:center; }
+  @media (min-width:700px){ .dialog{ align-items:center; } }
+  .dboks{ background:var(--panel); width:100%; max-width:620px; max-height:92vh; overflow-y:auto; border-radius:18px 18px 0 0; padding:18px 18px calc(18px + var(--bund)); }
+  @media (min-width:700px){ .dboks{ border-radius:18px; } }
+  .dboks h2{ margin:0 0 12px; font-size:19px; display:flex; justify-content:space-between; align-items:center; }
+  .dboks h3{ font-size:15px; margin:18px 0 6px; }
+  .dboks .x{ background:none; border:0; font-size:22px; cursor:pointer; color:var(--muted); }
+  .felt{ display:flex; gap:8px; margin:6px 0; align-items:center; }
+  .felt input[type=text], .felt select{ flex:1; min-width:0; }
+  .btn{ border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 15px; cursor:pointer; font-weight:600; }
+  .btn.primaer{ background:var(--acc); color:#1a0e08; border-color:var(--acc); }
+  .btn.lille{ padding:7px 12px; font-size:14px; font-weight:500; }
+  .btn.fare{ color:var(--rod); }
+  .btn:disabled{ opacity:.5; cursor:default; }
+  .statusgrid{ display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .stat{ background:var(--panel2); border-radius:12px; padding:10px 12px; font-size:13px; color:var(--muted); }
+  .stat b{ display:block; font-size:20px; color:var(--txt); }
+  .valg{ display:flex; align-items:center; gap:12px; padding:11px 12px; border-radius:12px; background:var(--panel2); margin:7px 0; cursor:pointer; border:1px solid transparent; }
+  .valg:hover{ border-color:var(--acc); }
+  .valg img, .valg .ph{ width:44px; height:44px; border-radius:8px; object-fit:cover; background:#2a2f3d; flex:none; display:flex; align-items:center; justify-content:center; }
+  .valg .vtxt{ flex:1; min-width:0; }
+  ol.trin{ padding-left:20px; margin:6px 0; color:var(--muted); font-size:14px; }
+  ol.trin li{ margin:4px 0; }
+  code{ background:var(--panel2); padding:1px 5px; border-radius:5px; font-size:13px; }
+  label.tjek{ display:flex; gap:10px; align-items:center; margin:8px 0; font-size:14px; cursor:pointer; }
+
+  /* ---------- TV ---------- */
+  #tvbar{ position:fixed; left:10px; right:10px; bottom:calc(10px + var(--bund)); z-index:55; background:#1f2533; border:1px solid #333b4f; border-radius:14px; padding:8px 10px; display:flex; gap:8px; align-items:center; box-shadow:0 8px 24px rgba(0,0,0,.5); max-width:620px; margin:0 auto; }
+  #tvbar img{ width:42px; height:42px; border-radius:8px; object-fit:cover; flex:none; }
+  #tvbar .tt{ flex:1; min-width:0; font-size:13px; }
+  #tvbar .tt b{ display:block; font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #tvbar button{ background:var(--panel2); border:1px solid var(--line); border-radius:10px; width:38px; height:38px; cursor:pointer; flex:none; }
+  body.vaelger #tvbar{ display:none; }
+
+  #toast{ position:fixed; left:50%; bottom:calc(24px + var(--bund)); transform:translateX(-50%); background:#2a2f3d; padding:10px 16px; border-radius:12px; z-index:90; box-shadow:0 6px 20px rgba(0,0,0,.5); font-size:14px; max-width:90vw; transition:opacity .25s; }
+</style>
+</head>
+<body>
+<header id="hoved">
+  <div class="toprow">
+    <div class="logo" id="logo">📷<span class="lang"> Foto<span>grafi</span></span></div>
+    <div class="soeg"><span class="ik">🔍</span><input id="soeg" type="search" placeholder="Søg sted, år, måned, mappe …" autocomplete="off"><button class="ryd hidden" id="ryd" aria-label="Ryd">✕</button></div>
+    <button class="ikonknap" id="indstKnap" aria-label="Indstillinger">⚙️</button>
+  </div>
+  <div class="chips" id="chips"></div>
+</header>
+<div id="syncBar" class="hidden"></div>
+<main id="main"></main>
+
+<div id="fv" class="hidden"></div>
+<div id="valgbar" class="hidden"></div>
+<div id="dialog" class="dialog hidden"></div>
+<div id="tvbar" class="hidden"></div>
+<div id="toast" class="hidden"></div>
+
+<script>
+(function(){
+  "use strict";
+  const VERSION = "1.0.0";
+  const API = "/api/fotografi";
+  const $ = id => document.getElementById(id);
+  const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
+  function el(tag, attrs, ...kids){
+    const e=document.createElement(tag);
+    if(attrs) for(const [k,v] of Object.entries(attrs)){
+      if(v==null || v===false) continue;
+      if(k.startsWith("on")) e.addEventListener(k.slice(2), v);
+      else if(k==="style" && typeof v==="object") Object.assign(e.style, v);
+      else if(k==="html") e.innerHTML=v;
+      else e.setAttribute(k, v===true?"":v);
+    }
+    for(const k of kids.flat()){ if(k==null||k===false) continue; e.append(k.nodeType? k : document.createTextNode(String(k))); }
+    return e;
+  }
+  let toastT=null;
+  function toast(t){ const b=$("toast"); b.textContent=t; b.classList.remove("hidden"); b.style.opacity=1; clearTimeout(toastT); toastT=setTimeout(()=>{ b.style.opacity=0; setTimeout(()=>b.classList.add("hidden"),300); },2600); }
+  const tid = s => { s=Math.max(0,Math.round(s||0)); const h=Math.floor(s/3600), m=Math.floor(s%3600/60), x=s%60; return (h? h+":"+String(m).padStart(2,"0") : m)+":"+String(x).padStart(2,"0"); };
+  const str = b => b>1e9? (b/1e9).toFixed(1).replace(".",",")+" GB" : b>1e6? (b/1e6).toFixed(1).replace(".",",")+" MB" : Math.max(1,Math.round(b/1e3))+" kB";
+  const tal = n => (n||0).toLocaleString("da-DK");
+  const fold = s => (s||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").replace(/æ/g,"ae").replace(/ø/g,"o").replace(/å/g,"aa");
+  const cap = s => s? s[0].toUpperCase()+s.slice(1) : s;
+  const MDR=["januar","februar","marts","april","maj","juni","juli","august","september","oktober","november","december"];
+  const DAGE=["søndag","mandag","tirsdag","onsdag","torsdag","fredag","lørdag"];
+  const fmtDag = d => { const dt=new Date(d.slice(0,10)+"T12:00:00"); return cap(DAGE[dt.getDay()])+" "+(+d.slice(8,10))+". "+MDR[+d.slice(5,7)-1]+" "+d.slice(0,4); };
+  const fmtMnd = m => cap(MDR[+m.slice(5,7)-1])+" "+m.slice(0,4);
+  const fmtTid = d => d.slice(11,16);
+  const kortDag = d => { const dt=new Date(d.slice(0,10)+"T12:00:00"); return cap(DAGE[dt.getDay()].slice(0,3))+". "+(+d.slice(8,10))+". "+MDR[+d.slice(5,7)-1].slice(0,3)+". "+d.slice(0,4); };
+  const mini = id => API+"/mini/"+id+".jpg";
+  const stor = id => API+"/stor/"+id+".jpg";
+  const flertal = (n,en,flere) => tal(n)+" "+(n===1?en:flere);
+
+  // ================= DATA =================
+  // Et billede: {id, m: mappe-nr, n: filnavn, d: "2023-05-14 12:30:11", w, h, s: sted-nr, k: kamera-nr, t: 0 foto/1 video/2 skærmbillede, v: varighed, la, lo, z: størrelse, dk: datokilde}
+  let bib=null, F=[], byId={}, soegIdx=null, trae=null;
+  let fav=new Set(ls.get("fg_fav",[]));
+  let albums=ls.get("fg_albums",[]);
+  let status=ls.get("fg_status",null), mig=ls.get("fg_mig",null);
+  const indst={ skjulSkaerm: ls.get("fg_skjulskaerm",false), dias: ls.get("fg_dias",5), bland: ls.get("fg_bland",false) };
+  function indexer(){
+    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13]}));
+    byId={}; for(const f of F) byId[f.id]=f;
+    soegIdx=null; trae=null;
+  }
+  const sted = f => f && f.s>=0 && bib.steder[f.s] || null;
+  const stedNoegle = s => s.by+"|"+s.land;
+  const stedNr = k => (bib.steder||[]).findIndex(s=>stedNoegle(s)===k);
+  const stedNavn = f => { const s=sted(f); return s? s.by+(s.land&&s.land!=="Danmark"?", "+s.land:"") : ""; };
+  const kamera = f => f && f.k>=0 ? bib.kameraer[f.k] : "";
+  const mappe = f => bib.mapper[f.m] || "";
+  const erPano = f => f.t===0 && f.w && f.h && (f.w/f.h>=2.2 || f.h/f.w>=2.2);
+  async function laesGemt(){
+    try{ const c=await caches.open("fotografi-data"); const r=await c.match("/fotografi-data/bib"); if(r){ bib=await r.json(); indexer(); } }catch(e){}
+  }
+  function gemBib(){ caches.open("fotografi-data").then(c=>c.put("/fotografi-data/bib", new Response(JSON.stringify(bib)))).catch(()=>{}); }
+
+  // ================= ROUTER =================
+  // #tid  #tid/2023  #tid/2023-05  #steder  #sted/3  #kort  #mappe/<sti>  #fav  #albums  #album/<id>  #dag  #kameraer  #kamera/2  #type/video|skaerm|pano  #udvalg
+  let rute={navn:"tid", arg:""};
+  let udvalg=null;            // {titel, fotos} fra kortet
+  let aktuelListe=[];         // billederne der vises lige nu (til diasshow og "vælg alle")
+  let zoom=ls.get("fg_zoom","alle"); // aar | mnd | alle
+  let sort=ls.get("fg_sort","ny");
+  const dec = s => { try{ return decodeURIComponent(s); }catch(e){ return s; } };
+  const enc = encodeURIComponent;
+  function parse(){
+    let h=dec(location.hash.replace(/^#/,"")).replace(/\|v$/,"");
+    const i=h.indexOf("/");
+    return {navn:(i<0?h:h.slice(0,i))||"tid", arg:i<0?"":h.slice(i+1)};
+  }
+  function gaaTil(h){ if(dec(location.hash.replace(/\|v$/,""))!==dec(h)){ location.hash=h; } else route(); }
+  let ignorerRute=false;
+  function route(){
+    const varFv=!!fv;
+    if(fv && !location.hash.endsWith("|v")) lukFV(true);
+    if(location.hash.endsWith("|v")) return;
+    const ny=parse();
+    const skift = ny.navn!==rute.navn || ny.arg!==rute.arg;
+    rute=ny;
+    if(ignorerRute){ ignorerRute=false; if(!skift) return; }
+    if(!skift && varFv) return;
+    if(skift) afslutValg();
+    render(skift);
+  }
+  window.addEventListener("hashchange", route);
+
+  // ================= VISNINGER =================
+  function renderChips(){
+    const c=$("chips"); c.innerHTML="";
+    const n=rute.navn;
+    const chip=(tekst,h,aktiv,antal)=>el("button",{class:"chip",type:"button","aria-pressed":String(aktiv), onclick:()=>{ if(filterQ) rydSoeg(); gaaTil(h); }}, tekst, antal!=null? el("span",{class:"n"},tal(antal)):null);
+    const ant={v:0,s:0,p:0}; for(const f of F){ if(f.t===1) ant.v++; else if(f.t===2) ant.s++; else if(erPano(f)) ant.p++; }
+    c.append(chip("📅 Tidslinje","#tid",!filterQ&&n==="tid"));
+    c.append(chip("📍 Steder","#steder",!filterQ&&(n==="steder"||n==="sted")));
+    c.append(chip("🗺️ Kort","#kort",!filterQ&&n==="kort"));
+    c.append(chip("📁 Mapper","#mappe",!filterQ&&n==="mappe"));
+    c.append(chip("❤️ Favoritter","#fav",!filterQ&&n==="fav", fav.size||null));
+    c.append(chip("📚 Albums","#albums",!filterQ&&(n==="albums"||n==="album")));
+    if(paaDenneDag().length) c.append(chip("🕰️ På denne dag","#dag",!filterQ&&n==="dag"));
+    if(bib&&bib.kameraer.length) c.append(chip("📷 Kameraer","#kameraer",!filterQ&&(n==="kameraer"||n==="kamera")));
+    if(ant.v) c.append(chip("🎞️ Videoer","#type/video",!filterQ&&n==="type"&&rute.arg==="video",ant.v));
+    if(ant.p) c.append(chip("🌄 Panoramaer","#type/pano",!filterQ&&n==="type"&&rute.arg==="pano",ant.p));
+    if(ant.s) c.append(chip("📱 Skærmbilleder","#type/skaerm",!filterQ&&n==="type"&&rute.arg==="skaerm",ant.s));
+  }
+
+  function banners(){
+    const ud=[];
+    if(!status) return ud;
+    const s=status.status||{};
+    if(!status.stiFindes){
+      ud.push(el("div",{class:"banner"}, el("h3",null,"📁 Billedmappen er ikke fundet"),
+        el("p",null, status.sti? ["Fotografi leder efter billederne i ", el("code",null,status.sti), "."] : "Der er ikke valgt nogen billedmappe endnu."),
+        el("button",{class:"btn lille",type:"button",onclick:()=>aabnIndst()},"Vælg billedmappe")));
+    } else if(s.fejl) ud.push(el("div",{class:"banner"}, el("h3",null,"⚠️ Problem med billedmappen"), el("p",null,s.fejl)));
+    if(s.scanner) ud.push(el("div",{class:"banner"},el("h3",null,"🔎 Gennemgår NAS'en …"),el("p",null,"Første gang kan det tage et par minutter.")));
+    else if(s.meta && s.metaIalt) ud.push(el("div",{class:"banner"},el("h3",null,`📅 Læser dato, sted og kamera … ${tal(s.metaFaerdig)} af ${tal(s.metaIalt)}`),
+      el("div",{class:"progress"},el("i",{style:{width:(s.metaFaerdig/s.metaIalt*100)+"%"}})), el("p",null,"Du kan godt bruge appen imens – billederne kommer på plads hen ad vejen.")));
+    else if(s.steder && s.stederIalt && ["steder","sted","kort"].includes(rute.navn)) ud.push(el("div",{class:"banner"},el("h3",null,`📍 Finder stednavne … ${tal(s.stederFaerdig)} af ${tal(s.stederIalt)}`),
+      el("div",{class:"progress"},el("i",{style:{width:(s.stederFaerdig/s.stederIalt*100)+"%"}}))));
+    return ud;
+  }
+
+  function vaerktoej(titel, antal, opt={}){
+    const v=el("div",{class:"vaerktoej"});
+    if(opt.tilbage) v.append(el("button",{class:"tilbage",type:"button",onclick:opt.tilbage},"‹"));
+    v.append(el("h1",null,titel));
+    if(antal!=null) v.append(el("span",{class:"tael"},antal));
+    else v.append(el("span",{class:"tael"}));
+    const h=el("div",{class:"hoejre"});
+    if(opt.ekstra) h.append(...[].concat(opt.ekstra));
+    if(opt.zoom){
+      h.append(el("div",{class:"seg"}, [["aar","År"],["mnd","Måneder"],["alle","Alle"]].map(([k,t])=>el("button",{type:"button","aria-pressed":String(zoom===k),onclick:()=>{ zoom=k; ls.set("fg_zoom",k); if(rute.arg) gaaTil("#tid"); else render(true); }},t))));
+    }
+    if(opt.fotos && opt.fotos.length){
+      h.append(el("button",{class:"lilleknap",type:"button",onclick:()=>startValg()},"Vælg"),
+               el("button",{class:"lilleknap",type:"button",onclick:()=>startDias(opt.fotos)},"▶ Diasshow"));
+    }
+    if(opt.sort!==false && opt.fotos){
+      h.append(el("select",{"aria-label":"Sortering",onchange:e=>{ sort=e.target.value; ls.set("fg_sort",sort); render(false); }},
+        [["ny","Nyeste først"],["gammel","Ældste først"],["navn","Filnavn"],["str","Største først"]].map(([k,t])=>el("option",{value:k,selected:sort===k},t))));
+    }
+    if(opt.fotos && opt.fotos.length){
+      h.append(el("div",{class:"seg",style:{flex:"none"}}, el("button",{type:"button",title:"Mindre billeder",onclick:()=>stoerrelse(1)},"−"), el("button",{type:"button",title:"Større billeder",onclick:()=>stoerrelse(-1)},"+")));
+    }
+    v.append(h);
+    return v;
+  }
+
+  // ---------- billedgitter med dage/måneder (tegnes først når man kommer i nærheden) ----------
+  function kolonner(){ const b=Math.min(window.innerWidth,2400); const str=ls.get("fg_str", b<700?100:150); return Math.max(2,Math.min(14,Math.round(b/str))); }
+  function stoerrelse(retning){ const c=kolonner()+retning; if(c<2||c>14) return; ls.set("fg_str", Math.min(window.innerWidth,2400)/c); document.documentElement.style.setProperty("--cols",kolonner()); }
+  document.documentElement.style.setProperty("--cols",kolonner());
+  window.addEventListener("resize",()=>document.documentElement.style.setProperty("--cols",kolonner()));
+
+  function sorter(liste){
+    if(sort==="gammel") return liste.slice().sort((a,b)=>a.d<b.d?-1:a.d>b.d?1:0);
+    if(sort==="navn") return liste.slice().sort((a,b)=>a.n.localeCompare(b.n,"da",{numeric:true}));
+    if(sort==="str") return liste.slice().sort((a,b)=>b.z-a.z);
+    return liste.slice().sort((a,b)=>a.d<b.d?1:a.d>b.d?-1:0);
+  }
+  let obs=null;
+  function observer(){
+    if(obs) obs.disconnect();
+    obs=new IntersectionObserver(es=>{ for(const e of es){ if(e.isIntersecting){ obs.unobserve(e.target); e.target._fyld&&e.target._fyld(); } } },{rootMargin:"1600px 0px"});
+    return obs;
+  }
+  let sidstPointer="mouse";
+  function flise(f, liste, i){
+    const d=el("div",{class:"flise"+(valgte.has(f.id)?" valgt":""),"data-id":f.id});
+    const img=el("img",{src:mini(f.id),loading:"lazy",decoding:"async",alt:""});
+    img.onload=()=>img.classList.add("ok"); img.onerror=()=>d.classList.add("fejl");
+    d.append(img);
+    if(f.t===1) d.append(el("span",{class:"vid"},"▶ "+tid(f.v)));
+    if(fav.has(f.id)) d.append(el("span",{class:"hjerte"},"♥"));
+    d.append(el("span",{class:"flueben"},"✓"));
+    let lang=null, langUdloest=false;
+    d.addEventListener("pointerdown",e=>{ langUdloest=false; sidstPointer=e.pointerType; if(e.pointerType==="mouse") return; lang=setTimeout(()=>{ langUdloest=true; if(!vaelgTilstand) startValg(); vaelgFlise(f.id,d); if(navigator.vibrate) navigator.vibrate(15); },480); });
+    const annul=()=>clearTimeout(lang);
+    d.addEventListener("pointerup",annul); d.addEventListener("pointercancel",annul); d.addEventListener("pointerleave",annul);
+    d.addEventListener("contextmenu",e=>{ if(sidstPointer!=="mouse") e.preventDefault(); });
+    d.onclick=e=>{ if(langUdloest){ e.preventDefault(); return; } if(vaelgTilstand||e.shiftKey||e.metaKey||e.ctrlKey){ if(!vaelgTilstand) startValg(); vaelgFlise(f.id,d); } else aabnFV(liste,i); };
+    return d;
+  }
+  // Grupperer i dage (med månedsoverskrifter). gruppe: "dag" | null
+  function gitter(liste, gruppe){
+    aktuelListe=liste;
+    const ud=el("div");
+    const o=observer();
+    const cols=kolonner(), hoejde=Math.max(60,window.innerWidth/cols);
+    const blok=(titelEl, start, slut)=>{
+      const sek=el("section",{class:"dag"});
+      if(titelEl) sek.append(titelEl);
+      const g=el("div",{class:"gitter",style:{minHeight:Math.ceil((slut-start)/cols)*hoejde+"px"}});
+      sek.append(g);
+      sek._fyld=()=>{ const fr=document.createDocumentFragment(); for(let i=start;i<slut;i++) fr.append(flise(liste[i],liste,i)); g.append(fr); g.style.minHeight=""; };
+      o.observe(sek);
+      return sek;
+    };
+    if(!gruppe || sort==="navn" || sort==="str"){
+      for(let i=0;i<liste.length;i+=240) ud.append(blok(null,i,Math.min(liste.length,i+240)));
+      return ud;
+    }
+    // tæl billeder og dage pr. måned – er der under 3 billeder om dagen i snit, vises måneden samlet
+    const mndInfo={};
+    for(const f of liste){ const k=f.d.slice(0,7); const x=mndInfo[k]||(mndInfo[k]={n:0,dage:new Set()}); x.n++; x.dage.add(f.d.slice(0,10)); }
+    let i=0, sidstMnd="";
+    while(i<liste.length){
+      const mk=liste[i].d.slice(0,7), mi=mndInfo[mk];
+      if(mi.n/mi.dage.size<3 && mi.dage.size>1){
+        let j=i; const steder={};
+        while(j<liste.length && liste[j].d.slice(0,7)===mk){ const s=stedNavn(liste[j]); if(s) steder[s]=(steder[s]||0)+1; j++; }
+        const st=Object.entries(steder).sort((a,b)=>b[1]-a[1]).slice(0,3).map(x=>x[0]).join(" · ");
+        const a=i, b=j;
+        ud.append(el("div",{class:"mndhoved"},fmtMnd(mk)));
+        sidstMnd=mk;
+        const h=el("h3",null, el("span",{class:"sted",style:{marginLeft:0}}, st||flertal(b-a,"billede","billeder")),
+          el("button",{class:"vaelgdag",type:"button",onclick:()=>{ if(!vaelgTilstand) startValg(); for(let x=a;x<b;x++) valgte.add(liste[x].id); opdaterValg(); }},"Vælg"));
+        for(let x=a;x<b;x+=600) ud.append(blok(x===a?h:null,x,Math.min(b,x+600)));
+        i=j; continue;
+      }
+      const dag=liste[i].d.slice(0,10); let j=i;
+      const steder={};
+      while(j<liste.length && liste[j].d.slice(0,10)===dag){ const s=stedNavn(liste[j]); if(s) steder[s]=(steder[s]||0)+1; j++; }
+      const mnd=dag.slice(0,7);
+      if(mnd!==sidstMnd){ ud.append(el("div",{class:"mndhoved"},fmtMnd(mnd))); sidstMnd=mnd; }
+      const st=Object.entries(steder).sort((a,b)=>b[1]-a[1]).slice(0,2).map(x=>x[0]).join(" · ");
+      const a=i, b=j;
+      const h=el("h3",null, el("span",{class:"dato"},fmtDag(dag)), st? el("span",{class:"sted"},st):null,
+        el("button",{class:"vaelgdag",type:"button",onclick:()=>{ if(!vaelgTilstand) startValg(); for(let x=a;x<b;x++) valgte.add(liste[x].id); opdaterValg(); }},"Vælg"));
+      if(b-a>600){ ud.append(blok(h,a,a+600)); for(let x=a+600;x<b;x+=600) ud.append(blok(null,x,Math.min(b,x+600))); }
+      else ud.append(blok(h,a,b));
+      i=j;
+    }
+    return ud;
+  }
+
+  function gflise(titel, under, coverId, onclick, ikon){
+    const g=el("div",{class:"gflise",onclick});
+    if(coverId){ const img=el("img",{src:mini(coverId),loading:"lazy",alt:""}); img.onerror=()=>img.remove(); g.append(img); }
+    else g.append(el("div",{class:"ikon"},ikon||"🖼️"));
+    g.append(el("div",{class:"gt"},el("b",null,titel), under? el("span",null,under):null));
+    return g;
+  }
+  const forside = liste => { const x=liste.filter(f=>f.t!==2); const l=x.length?x:liste; return l.length? l[Math.floor(l.length/3)].id : null; };
+  const synlige = () => indst.skjulSkaerm? F.filter(f=>f.t!==2) : F;
+  const antalTekst = liste => { let v=0; for(const f of liste) if(f.t===1) v++; const b=liste.length-v; return [b? flertal(b,"billede","billeder"):"", v? flertal(v,"video","videoer"):""].filter(Boolean).join(" og ") || "Ingen billeder"; };
+
+  // ---------- 📅 Tidslinje ----------
+  function visTid(m){
+    const alle=synlige();
+    if(rute.arg){
+      const arg=rute.arg, liste=sorter(alle.filter(f=>f.d.startsWith(arg)));
+      const titel = arg.length===4? arg : fmtMnd(arg);
+      m.append(vaerktoej(titel, antalTekst(liste), {tilbage:()=>gaaTil(arg.length>4? "#tid/"+arg.slice(0,4) : "#tid"), fotos:liste}));
+      if(arg.length===4){
+        // måneder i året som række øverst
+        const mdr={}; for(const f of liste){ const k=f.d.slice(0,7); (mdr[k]=mdr[k]||[]).push(f); }
+        const r=el("div",{class:"raekke"}); for(const k of Object.keys(mdr).sort().reverse()) r.append(gflise(cap(MDR[+k.slice(5)-1]), flertal(mdr[k].length,"billede","billeder"), forside(mdr[k]), ()=>gaaTil("#tid/"+k)));
+        m.append(r);
+      }
+      m.append(liste.length? gitter(liste,"dag") : el("div",{class:"tom"},"Ingen billeder her."));
+      return;
+    }
+    if(zoom==="aar"){
+      m.append(vaerktoej("Tidslinje", antalTekst(alle), {zoom:true}));
+      m.append(dagRaekke());
+      const aar={}; for(const f of alle){ const k=f.d.slice(0,4); (aar[k]=aar[k]||[]).push(f); }
+      const g=el("div",{class:"grupper"});
+      for(const k of Object.keys(aar).sort().reverse()) g.append(gflise(k, flertal(aar[k].length,"billede","billeder"), forside(aar[k]), ()=>gaaTil("#tid/"+k)));
+      m.append(g); aktuelListe=alle; return;
+    }
+    if(zoom==="mnd"){
+      m.append(vaerktoej("Tidslinje", antalTekst(alle), {zoom:true}));
+      m.append(dagRaekke());
+      const mdr={}; for(const f of alle){ const k=f.d.slice(0,7); (mdr[k]=mdr[k]||[]).push(f); }
+      let aar="", g=null;
+      for(const k of Object.keys(mdr).sort().reverse()){
+        if(k.slice(0,4)!==aar){ aar=k.slice(0,4); const a=aar; m.append(el("div",{class:"afsnit"},el("span",{style:{cursor:"pointer"},onclick:()=>gaaTil("#tid/"+a)},aar))); g=el("div",{class:"grupper smal"}); m.append(g); }
+        g.append(gflise(cap(MDR[+k.slice(5)-1]), tal(mdr[k].length), forside(mdr[k]), ()=>gaaTil("#tid/"+k)));
+      }
+      aktuelListe=alle; return;
+    }
+    const liste=sorter(alle);
+    m.append(vaerktoej("Tidslinje", antalTekst(liste), {zoom:true, fotos:liste}));
+    m.append(dagRaekke());
+    m.append(liste.length? gitter(liste,"dag") : el("div",{class:"tom"}, status&&status.stiFindes? "Der er ikke fundet nogen billeder endnu." : "Henter …"));
+  }
+
+  // ---------- 🕰️ På denne dag ----------
+  function paaDenneDag(){
+    const n=new Date(), md=String(n.getMonth()+1).padStart(2,"0")+"-"+String(n.getDate()).padStart(2,"0"), aar=String(n.getFullYear());
+    return F.filter(f=>f.d.slice(5,10)===md && f.d.slice(0,4)<aar && f.t!==2);
+  }
+  function dagRaekke(){
+    const l=paaDenneDag(); if(!l.length) return null;
+    const pr={}; for(const f of l){ (pr[f.d.slice(0,4)]=pr[f.d.slice(0,4)]||[]).push(f); }
+    const nu=new Date().getFullYear();
+    const r=el("div",{class:"raekke"});
+    for(const a of Object.keys(pr).sort().reverse()){ const n=nu-(+a); r.append(gflise(n===1?"For 1 år siden":`For ${n} år siden`, a+" · "+tal(pr[a].length), forside(pr[a]), ()=>gaaTil("#dag"))); }
+    return el("div",null, el("div",{class:"afsnit"},"🕰️ På denne dag"), r);
+  }
+  function visDag(m){
+    const l=sorter(paaDenneDag());
+    m.append(vaerktoej("På denne dag", new Date().getDate()+". "+MDR[new Date().getMonth()]+" · "+antalTekst(l), {fotos:l, sort:false}));
+    if(!l.length){ m.append(el("div",{class:"tom"},"Ingen billeder fra denne dag i tidligere år.")); return; }
+    m.append(gitter(l,"dag"));
+  }
+
+  // ---------- 📍 Steder ----------
+  function stedGrupper(){
+    const g={}; for(const f of F){ if(f.s>=0) (g[f.s]=g[f.s]||[]).push(f); }
+    return g;
+  }
+  function visSteder(m){
+    const g=stedGrupper();
+    const uden=F.filter(f=>f.s<0).length, medGps=F.filter(f=>f.la!=null).length;
+    m.append(vaerktoej("Steder", flertal(Object.keys(g).length,"sted","steder"), {ekstra:el("button",{class:"lilleknap",type:"button",onclick:()=>gaaTil("#kort")},"🗺️ Vis på kort")}));
+    if(!Object.keys(g).length){
+      m.append(el("div",{class:"tom"}, medGps? "Stednavnene hentes – det tager lidt tid første gang." : "Ingen af billederne har en GPS-position endnu. Billeder taget med mobilen har det som regel."));
+      return;
+    }
+    const lande={};
+    for(const [i,l] of Object.entries(g)){ const s=bib.steder[i]; const land=s.land||"Ukendt land"; (lande[land]=lande[land]||[]).push({i,s,l}); }
+    const ordn=Object.entries(lande).sort((a,b)=>b[1].reduce((x,y)=>x+y.l.length,0)-a[1].reduce((x,y)=>x+y.l.length,0));
+    for(const [land,liste] of ordn){
+      const n=liste.reduce((x,y)=>x+y.l.length,0);
+      m.append(el("div",{class:"afsnit"},land, el("span",{class:"muted"},tal(n))));
+      const gr=el("div",{class:"grupper"});
+      for(const x of liste.sort((a,b)=>b.l.length-a.l.length)) gr.append(gflise(x.s.by, (x.s.omr? x.s.omr+" · ":"")+tal(x.l.length), forside(x.l), ()=>gaaTil("#sted/"+enc(stedNoegle(x.s)))));
+      m.append(gr);
+    }
+    if(uden) m.append(el("p",{class:"muted",style:{padding:"4px 14px 20px"}}, `${tal(uden)} billeder har intet sted (ingen GPS i billedet${status&&status.status&&status.status.steder?", eller stednavnet er ikke hentet endnu":""}).`));
+    aktuelListe=[];
+  }
+  function visSted(m){
+    const nr=stedNr(rute.arg), s=bib.steder[nr]; if(!s){ gaaTil("#steder"); return; }
+    const l=sorter(F.filter(f=>f.s===nr));
+    m.append(vaerktoej(s.by, [s.omr,s.land].filter(Boolean).join(", ")+" · "+antalTekst(l), {tilbage:()=>gaaTil("#steder"), fotos:l,
+      ekstra:el("button",{class:"lilleknap",type:"button",onclick:()=>{ const p=l.find(f=>f.la!=null); if(p) gaaTil(`#kort/${p.la},${p.lo},13`); }},"🗺️")}));
+    m.append(gitter(l,"dag"));
+  }
+
+  // ---------- 🗺️ Kort ----------
+  let kortObj=null;
+  function hentScript(src){ return new Promise((ok,fejl)=>{ const s=el("script",{src}); s.onload=ok; s.onerror=fejl; document.head.append(s); }); }
+  async function leaflet(){
+    if(window.L && window.L.markerClusterGroup) return;
+    for(const c of ["https://unpkg.com/leaflet@1.9.4/dist/leaflet.css","https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"]) document.head.append(el("link",{rel:"stylesheet",href:c}));
+    if(!window.L) await hentScript("https://unpkg.com/leaflet@1.9.4/dist/leaflet.js");
+    await hentScript("https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js");
+  }
+  async function visKort(m){
+    const med=F.filter(f=>f.la!=null);
+    const div=el("div",{id:"kortet"});
+    m.append(div);
+    aktuelListe=[];
+    if(!med.length){ div.replaceWith(el("div",{class:"tom"},"Ingen af billederne har en GPS-position endnu.")); return; }
+    try{ await leaflet(); }catch(e){ div.replaceWith(el("div",{class:"tom"},"Kortet kunne ikke hentes – er der internet?")); return; }
+    if(!div.isConnected) return;
+    const L=window.L;
+    const gemt=ls.get("fg_kort",null);
+    const map=L.map(div,{zoomControl:true, worldCopyJump:true});
+    kortObj=map;
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+    const grp=L.markerClusterGroup({chunkedLoading:true, showCoverageOnHover:false, zoomToBoundsOnClick:false, maxClusterRadius:60,
+      iconCreateFunction:c=>{ const ms=c.getAllChildMarkers(); let best=ms[0]; for(const x of ms) if(x.options.f.d>best.options.f.d) best=x;
+        return L.divIcon({html:`<div class="kpin"><img src="${mini(best.options.f.id)}" loading="lazy"><b>${c.getChildCount()}</b></div>`, className:"", iconSize:[52,52]}); }});
+    const ms=med.map(f=>L.marker([f.la,f.lo],{f, icon:L.divIcon({html:`<div class="kpin en"><img src="${mini(f.id)}" loading="lazy"></div>`, className:"", iconSize:[42,42]})}));
+    grp.addLayers(ms);
+    grp.on("click",e=>{ const f=e.layer.options.f; const nær=med.filter(x=>Math.abs(x.la-f.la)<0.0005&&Math.abs(x.lo-f.lo)<0.0005); const l=sorter(nær); aabnFV(l, l.indexOf(f)); });
+    grp.on("clusterclick",e=>{
+      const c=e.layer, n=c.getChildCount();
+      if(n>60 && map.getZoom()<17){ c.zoomToBounds({padding:[30,30]}); return; }
+      const l=sorter(c.getAllChildMarkers().map(x=>x.options.f));
+      const s=stedNavn(l[0]);
+      udvalg={titel: s||"Billeder på kortet", fotos:l}; gaaTil("#udvalg");
+    });
+    map.addLayer(grp);
+    const a=rute.arg.split(",").map(Number);
+    if(a.length===3 && a.every(x=>!isNaN(x))) map.setView([a[0],a[1]],a[2]);
+    else if(gemt) map.setView(gemt.c, gemt.z);
+    else map.fitBounds(grp.getBounds(),{padding:[30,30]});
+    map.on("moveend",()=>ls.set("fg_kort",{c:map.getCenter(),z:map.getZoom()}));
+    setTimeout(()=>map.invalidateSize(),50);
+  }
+  function visUdvalg(m){
+    if(!udvalg){ gaaTil("#kort"); return; }
+    m.append(vaerktoej(udvalg.titel, antalTekst(udvalg.fotos), {tilbage:()=>history.back(), fotos:udvalg.fotos, sort:false}));
+    m.append(gitter(udvalg.fotos,"dag"));
+  }
+
+  // ---------- 📁 Mapper ----------
+  function byggTrae(){
+    if(trae) return trae;
+    trae={};
+    const node=sti=>trae[sti]||(trae[sti]={sti, under:new Set(), fotos:[], alle:[]});
+    node("");
+    for(const f of F){
+      const s=mappe(f); node(s).fotos.push(f);
+      let p=s;
+      while(true){ node(p).alle.push(f); if(p==="") break; const i=p.lastIndexOf("/"); const op=i<0?"":p.slice(0,i); node(op).under.add(p); p=op; }
+    }
+    return trae;
+  }
+  function visMappe(m){
+    const t=byggTrae(), sti=rute.arg||"";
+    const n=t[sti]; if(!n){ gaaTil("#mappe"); return; }
+    const dele=sti? sti.split("/"):[];
+    const liste=sorter(n.fotos);
+    m.append(vaerktoej(dele.length? dele[dele.length-1] : "Mapper", antalTekst(n.alle), {tilbage: sti? ()=>gaaTil("#mappe/"+enc(dele.slice(0,-1).join("/"))) : null, fotos: liste.length? liste:null}));
+    if(dele.length>1){
+      const k=el("div",{class:"krumme"}, el("button",{type:"button",onclick:()=>gaaTil("#mappe")},"📁"));
+      dele.forEach((d,i)=>{ k.append(" / "); if(i<dele.length-1) k.append(el("button",{type:"button",onclick:()=>gaaTil("#mappe/"+enc(dele.slice(0,i+1).join("/")))},d)); else k.append(d); });
+      m.append(k);
+    }
+    const under=[...n.under].sort((a,b)=>a.localeCompare(b,"da",{numeric:true}));
+    if(under.length){
+      const g=el("div",{class:"grupper"});
+      for(const u of under){ const un=t[u]; g.append(gflise(u.slice(u.lastIndexOf("/")+1), flertal(un.alle.length,"billede","billeder"), forside(un.alle), ()=>gaaTil("#mappe/"+enc(u)), "📁")); }
+      m.append(g);
+    }
+    if(liste.length){ if(under.length) m.append(el("div",{class:"afsnit"},"Billeder i mappen", el("span",{class:"muted"},tal(liste.length)))); m.append(gitter(liste, sort==="ny"||sort==="gammel"? "dag":null)); }
+    else aktuelListe=[];
+  }
+
+  // ---------- ❤️ Favoritter / 📷 Kameraer / typer ----------
+  function visFav(m){
+    const l=sorter(F.filter(f=>fav.has(f.id)));
+    m.append(vaerktoej("Favoritter", antalTekst(l), {fotos:l}));
+    m.append(l.length? gitter(l,"dag") : el("div",{class:"tom"},"Tryk på ♡ når du ser et billede, så kommer det her. Dine favoritter er dine egne – de andre i familien har deres egne."));
+  }
+  function visKameraer(m){
+    const g={}; for(const f of F){ if(f.k>=0) (g[f.k]=g[f.k]||[]).push(f); }
+    m.append(vaerktoej("Kameraer og telefoner", flertal(Object.keys(g).length,"enhed","enheder")));
+    const gr=el("div",{class:"grupper"});
+    for(const [k,l] of Object.entries(g).sort((a,b)=>b[1].length-a[1].length)){
+      const fra=l[l.length-1].d.slice(0,4), til=l[0].d.slice(0,4);
+      gr.append(gflise(bib.kameraer[k], tal(l.length)+" · "+(fra===til?fra:fra+"–"+til), forside(l), ()=>gaaTil("#kamera/"+enc(bib.kameraer[k])), "📷"));
+    }
+    m.append(gr); aktuelListe=[];
+  }
+  function visKamera(m){
+    const k=bib.kameraer.indexOf(rute.arg), l=sorter(F.filter(f=>f.k===k));
+    m.append(vaerktoej(bib.kameraer[k]||"Kamera", antalTekst(l), {tilbage:()=>gaaTil("#kameraer"), fotos:l}));
+    m.append(gitter(l,"dag"));
+  }
+  function visType(m){
+    const typer={video:["Videoer",f=>f.t===1],skaerm:["Skærmbilleder",f=>f.t===2],pano:["Panoramaer",erPano]};
+    const [titel,fn]=typer[rute.arg]||typer.video;
+    const l=sorter(F.filter(fn));
+    m.append(vaerktoej(titel, antalTekst(l), {fotos:l}));
+    m.append(gitter(l,"dag"));
+  }
+
+  // ---------- 📚 Albums ----------
+  function visAlbums(m){
+    m.append(vaerktoej("Albums", flertal(albums.length,"album","albums")));
+    const g=el("div",{class:"grupper"});
+    g.append(el("div",{class:"gflise ny",onclick:()=>nytAlbum()}, el("b",null,"+"), "Nyt album"));
+    for(const a of albums.slice().sort((x,y)=>(y.aendret||y.oprettet)-(x.aendret||x.oprettet))){
+      const fs=a.fotos.filter(id=>byId[id]);
+      g.append(gflise(a.navn, flertal(fs.length,"billede","billeder"), fs[0]||null, ()=>gaaTil("#album/"+a.id), "📚"));
+    }
+    m.append(g);
+    m.append(el("p",{class:"muted",style:{padding:"4px 14px"}},"Albums er fælles for alle i familien. Vælg billeder (tryk længe på et billede, eller »Vælg«) og tryk »➕ Album«."));
+    aktuelListe=[];
+  }
+  function visAlbum(m){
+    const a=albums.find(x=>x.id===rute.arg); if(!a){ if(albumsHentet) gaaTil("#albums"); else m.append(el("div",{class:"tom"},"Henter …")); return; }
+    const l=a.fotos.map(id=>byId[id]).filter(Boolean);
+    const vist = sort==="ny"? l.slice().reverse() : sorter(l);
+    m.append(vaerktoej(a.navn, antalTekst(l)+(a.af?" · oprettet af "+a.af:""), {tilbage:()=>gaaTil("#albums"), fotos:vist,
+      ekstra:[el("button",{class:"lilleknap",type:"button",onclick:()=>omdoebAlbum(a)},"✏️"), el("button",{class:"lilleknap",type:"button",onclick:()=>sletAlbum(a)},"🗑️")]}));
+    m.append(vist.length? gitter(vist, sort==="ny"||sort==="gammel"? null : null) : el("div",{class:"tom"},"Albummet er tomt. Vælg billeder i tidslinjen og tryk »➕ Album«."));
+  }
+  async function albumKald(data){
+    const r=await api(API+"/albums",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+    if(!r.ok){ toast("Det lykkedes ikke – prøv igen"); throw new Error("album"); }
+    const j=await r.json(); albums=j.albums; ls.set("fg_albums",albums); return j.album;
+  }
+  async function nytAlbum(fotos){
+    const navn=prompt("Navn på det nye album:", ""); if(!navn||!navn.trim()) return null;
+    const a=await albumKald({navn:navn.trim(), tilfoej:fotos||[]});
+    toast(fotos&&fotos.length? `Lagt i »${a.navn}«` : `Albummet »${a.navn}« er oprettet`);
+    if(!fotos) gaaTil("#album/"+a.id); else render(false);
+    return a;
+  }
+  async function omdoebAlbum(a){ const n=prompt("Nyt navn:", a.navn); if(!n||!n.trim()) return; await albumKald({id:a.id, navn:n.trim()}); render(false); }
+  async function sletAlbum(a){ if(!confirm(`Slet albummet »${a.navn}«? Billederne bliver liggende på NAS'en.`)) return; await albumKald({id:a.id, slet:true}); gaaTil("#albums"); }
+  function vaelgAlbum(ids){
+    if(!ids.length) return;
+    visDialog(d=>{
+      d.append(el("h2",null,`Læg ${flertal(ids.length,"billede","billeder")} i album`, el("button",{class:"x",type:"button",onclick:lukDialog},"✕")));
+      d.append(el("div",{class:"valg",onclick:async()=>{ lukDialog(); await nytAlbum(ids); afslutValg(); }}, el("div",{class:"ph"},"➕"), el("div",{class:"vtxt"},el("b",null,"Nyt album …"))));
+      for(const a of albums){ const c=a.fotos.find(id=>byId[id]);
+        d.append(el("div",{class:"valg",onclick:async()=>{ lukDialog(); await albumKald({id:a.id, tilfoej:ids}); toast(`Lagt i »${a.navn}«`); afslutValg(); render(false); }},
+          c? el("img",{src:mini(c),alt:""}) : el("div",{class:"ph"},"📚"), el("div",{class:"vtxt"},el("b",null,a.navn),el("div",{class:"muted"},flertal(a.fotos.length,"billede","billeder"))))); }
+    });
+  }
+
+  // ---------- 🔍 Søg ----------
+  let filterQ="";
+  function byggSoeg(){
+    if(soegIdx) return soegIdx;
+    soegIdx=F.map(f=>{ const s=sted(f); return fold([f.n, mappe(f), s&&s.by, s&&s.omr, s&&s.land, kamera(f), f.d.slice(0,4), MDR[+f.d.slice(5,7)-1], f.t===1?"video":"", f.t===2?"skaermbillede screenshot":""].join(" ")); });
+    return soegIdx;
+  }
+  function visSoeg(m){
+    const idx=byggSoeg(), ord=fold(filterQ).split(/\s+/).filter(Boolean);
+    const l=sorter(F.filter((f,i)=>ord.every(o=>idx[i].includes(o))));
+    m.append(vaerktoej(`Søgning: »${filterQ}«`, antalTekst(l), {fotos:l}));
+    // steder og mapper der passer
+    const stederHit=(bib.steder||[]).map((s,i)=>({s,i})).filter(x=>ord.every(o=>fold(x.s.by+" "+x.s.omr+" "+x.s.land).includes(o))).slice(0,12);
+    if(stederHit.length){ const r=el("div",{class:"raekke"}); const g=stedGrupper(); for(const x of stederHit) if(g[x.i]) r.append(gflise(x.s.by, tal(g[x.i].length), forside(g[x.i]), ()=>{ rydSoeg(); gaaTil("#sted/"+enc(stedNoegle(x.s))); })); if(r.childNodes.length) m.append(el("div",{class:"afsnit"},"📍 Steder"), r); }
+    const t=byggTrae(); const mapHit=Object.keys(t).filter(s=>s && ord.every(o=>fold(s.slice(s.lastIndexOf("/")+1)).includes(o))).slice(0,12);
+    if(mapHit.length){ const r=el("div",{class:"raekke"}); for(const s of mapHit) r.append(gflise(s.slice(s.lastIndexOf("/")+1), tal(t[s].alle.length), forside(t[s].alle), ()=>{ rydSoeg(); gaaTil("#mappe/"+enc(s)); }, "📁")); m.append(el("div",{class:"afsnit"},"📁 Mapper"), r); }
+    m.append(l.length? gitter(l,"dag") : el("div",{class:"tom"},"Ingen billeder passer. Prøv fx et stednavn, et årstal, »juli 2021« eller et mappenavn."));
+  }
+
+  const scrollGemt={}; let aktivNoegle=null, renderTid=0;
+  window.addEventListener("scroll",()=>{ if(aktivNoegle && !fv && Date.now()-renderTid>500) scrollGemt[aktivNoegle]=window.scrollY; },{passive:true});
+  function opdaterBanners(){ const b=$("banners"); if(b){ b.innerHTML=""; b.append(...banners()); } }
+  function render(skift){
+    renderChips();
+    const m=$("main");
+    const noegle=filterQ? "soeg:"+filterQ : rute.navn+"/"+rute.arg;
+    const y=scrollGemt[noegle]||0;
+    renderTid=Date.now();
+    if(kortObj){ try{ kortObj.remove(); }catch(e){} kortObj=null; }
+    m.innerHTML="";
+    document.documentElement.style.setProperty("--hh",$("hoved").offsetHeight+"px");
+    m.append(el("div",{id:"banners"},...banners()));
+    if(!F.length && !bib){ m.append(el("div",{class:"tom"},"Henter …")); return; }
+    if(filterQ) visSoeg(m);
+    else ({tid:visTid, dag:visDag, steder:visSteder, sted:visSted, kort:visKort, udvalg:visUdvalg, mappe:visMappe, fav:visFav, albums:visAlbums, album:visAlbum, kameraer:visKameraer, kamera:visKamera, type:visType}[rute.navn]||visTid)(m);
+    aktivNoegle=noegle;
+    window.scrollTo(0,y); requestAnimationFrame(()=>{ window.scrollTo(0,y); renderTid=Date.now(); });
+  }
+
+  // ================= VÆLG FLERE =================
+  let vaelgTilstand=false; const valgte=new Set();
+  function startValg(){ vaelgTilstand=true; document.body.classList.add("vaelger"); opdaterValg(); }
+  function afslutValg(){ if(!vaelgTilstand) return; vaelgTilstand=false; valgte.clear(); document.body.classList.remove("vaelger"); $("valgbar").classList.add("hidden"); document.querySelectorAll(".flise.valgt").forEach(x=>x.classList.remove("valgt")); }
+  function vaelgFlise(id,d){ if(valgte.has(id)) valgte.delete(id); else valgte.add(id); if(d) d.classList.toggle("valgt",valgte.has(id)); opdaterValg(); }
+  function opdaterValg(){
+    document.querySelectorAll(".flise").forEach(x=>x.classList.toggle("valgt",valgte.has(x.dataset.id)));
+    const b=$("valgbar"); b.innerHTML=""; b.classList.remove("hidden");
+    const ids=[...valgte];
+    const alb = rute.navn==="album" && albums.find(a=>a.id===rute.arg);
+    b.append(el("span",{class:"vt"}, ids.length? flertal(ids.length,"valgt","valgt") : "Tryk på billeder"),
+      el("button",{class:"btn lille",type:"button",onclick:()=>{ aktuelListe.forEach(f=>valgte.add(f.id)); opdaterValg(); }},"Alle"),
+      el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>{ const alle=ids.every(i=>fav.has(i)); saetFav(ids,!alle); afslutValg(); }},"♥"),
+      alb? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ await albumKald({id:alb.id, fjern:ids}); toast("Fjernet fra albummet"); afslutValg(); render(false); }},"Fjern fra album")
+         : el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>vaelgAlbum(ids)},"➕ Album"),
+      el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>tvDialog(ids.map(i=>byId[i]).filter(Boolean),0)},"📺"),
+      el("button",{class:"btn lille",type:"button",onclick:afslutValg},"Færdig"));
+  }
+
+  // ================= FAVORITTER =================
+  async function saetFav(ids, til){
+    for(const i of ids){ if(til) fav.add(i); else fav.delete(i); }
+    ls.set("fg_fav",[...fav]);
+    document.querySelectorAll(".flise").forEach(x=>{ const h=x.querySelector(".hjerte"); if(fav.has(x.dataset.id)&&!h) x.insertBefore(el("span",{class:"hjerte"},"♥"), x.querySelector(".flueben")); else if(!fav.has(x.dataset.id)&&h) h.remove(); });
+    renderChips();
+    try{ const r=await api(API+"/mine",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(til?{tilfoej:ids}:{fjern:ids})}); if(r.ok){ fav=new Set((await r.json()).favoritter); ls.set("fg_fav",[...fav]); } }
+    catch(e){ toast("Kunne ikke gemme favoritten – prøv igen"); }
+    if(rute.navn==="fav" && !fv) render(false);
+  }
+
+  // ================= FREMVISER =================
+  let fv=null; // {liste, i, dias:{interval, t}, zoom, info}
+  let rolT=null;
+  function aabnFV(liste, i, dias){
+    if(!liste.length) return;
+    fv={liste, i:Math.max(0,i), dias:null, info:false};
+    if(!location.hash.endsWith("|v")) history.pushState(null,"",(location.hash||"#tid")+"|v");
+    document.body.classList.add("laast");
+    $("fv").classList.remove("hidden");
+    if(dias) fv.dias={interval:indst.dias, t:null};
+    tegnFV();
+  }
+  function lukFV(fraHistorik){
+    if(!fv) return;
+    if(fv.dias) clearTimeout(fv.dias.t);
+    const v=$("fv").querySelector("video"); if(v){ v.pause(); v.removeAttribute("src"); v.load(); }
+    fv=null; $("fv").classList.add("hidden"); $("fv").innerHTML=""; document.body.classList.remove("laast");
+    if(!fraHistorik && location.hash.endsWith("|v")){ ignorerRute=true; history.back(); }
+  }
+  function rolig(){ const f=$("fv"); f.classList.remove("rolig"); clearTimeout(rolT); rolT=setTimeout(()=>{ if(fv && !fv.info) f.classList.add("rolig"); }, fv&&fv.dias? 1500 : 3500); }
+  function skift(r){
+    if(!fv) return;
+    const n=fv.i+r;
+    if(n<0||n>=fv.liste.length){ if(fv.dias && n>=fv.liste.length){ fv.i=0; tegnFV(); } return; }
+    fv.i=n; tegnFV();
+  }
+  async function videoUrl(id){ const r=await api(API+"/link/"+id); if(!r.ok) throw new Error("link"); return (await r.json()).url; }
+  function tegnFV(){
+    const f=fv.liste[fv.i]; const b=$("fv"); b.innerHTML="";
+    if(!f){ lukFV(); return; }
+    const scene=el("div",{class:"scene"});
+    if(f.t===1){
+      const v=el("video",{controls:true,playsinline:true,preload:"metadata",poster:mini(f.id)});
+      scene.append(v);
+      videoUrl(f.id).then(u=>{ if(fv&&fv.liste[fv.i]===f){ v.src=u; if(fv.dias) v.play().catch(()=>{}); } }).catch(()=>toast("Videoen kunne ikke hentes"));
+      v.addEventListener("ended",()=>{ if(fv&&fv.dias) skift(1); });
+      v.addEventListener("error",()=>{ if(v.src) toast("Videoen kan ikke afspilles her – prøv »⬇ Hent«"); });
+    } else {
+      const slor=el("img",{class:"slor",src:mini(f.id),alt:""});
+      const img=el("img",{class:"hoved",src:stor(f.id),alt:"",draggable:"false"});
+      img.style.opacity=0; img.onload=()=>{ img.style.opacity=1; slor.remove(); };
+      img.onerror=()=>{ slor.classList.remove("slor"); slor.style.filter="none"; slor.style.opacity=1; };
+      scene.append(slor, img);
+      // dobbelttryk = zoom
+      let sidst=0;
+      scene.addEventListener("click",e=>{ const nu=Date.now(); if(nu-sidst<300){ scene.classList.toggle("zoom"); fv.zoom=scene.classList.contains("zoom"); if(fv.zoom){ const x=e.clientX/window.innerWidth, y=e.clientY/window.innerHeight; requestAnimationFrame(()=>{ scene.scrollLeft=(scene.scrollWidth-scene.clientWidth)*x; scene.scrollTop=(scene.scrollHeight-scene.clientHeight)*y; }); } sidst=0; } else { sidst=nu; setTimeout(()=>{ if(sidst===nu){ if(fv&&!fv.zoom) b.classList.toggle("rolig"); } },300); } });
+    }
+    b.append(scene);
+    // forudhent naboer
+    for(const r of [1,-1,2]){ const x=fv.liste[fv.i+r]; if(x && x.t!==1){ const p=new Image(); p.src=stor(x.id); } }
+    const s=sted(f);
+    const top=el("div",{class:"fvtop"},
+      el("button",{class:"rund",type:"button","aria-label":"Luk",onclick:()=>lukFV()},"✕"),
+      el("div",{class:"ft"}, el("b",null, kortDag(f.d)+" · "+fmtTid(f.d)), el("span",null,[s? s.by+(s.land?", "+s.land:""):"", `${fv.i+1} af ${tal(fv.liste.length)}`].filter(Boolean).join(" · "))),
+      el("button",{class:"rund"+(fav.has(f.id)?" on":""),type:"button","aria-label":"Favorit",onclick:e=>{ const til=!fav.has(f.id); saetFav([f.id],til); e.currentTarget.classList.toggle("on",til); e.currentTarget.textContent=til?"♥":"♡"; }}, fav.has(f.id)?"♥":"♡"),
+      el("button",{class:"rund",type:"button","aria-label":"Oplysninger",onclick:()=>{ fv.info=!fv.info; tegnFV(); }},"ℹ️"));
+    b.append(top);
+    if(fv.dias) b.append(el("div",{class:"diasbar"}, fv.dias.pause? "⏸ Diasshow sat på pause" : `▶ Diasshow · ${fv.dias.interval} sek.`));
+    b.append(el("button",{class:"pil v",type:"button","aria-label":"Forrige",onclick:()=>skift(-1)},"‹"), el("button",{class:"pil h",type:"button","aria-label":"Næste",onclick:()=>skift(1)},"›"));
+    b.append(el("div",{class:"fvbund"},
+      el("button",{class:"rund",type:"button",title:"Diasshow",onclick:()=>{ if(fv.dias){ fv.dias.pause=!fv.dias.pause; } else fv.dias={interval:indst.dias,t:null}; tegnFV(); }}, fv.dias&&!fv.dias.pause? "⏸":"▶"),
+      el("button",{class:"rund",type:"button",title:"Læg i album",onclick:()=>vaelgAlbum([f.id])},"➕"),
+      el("button",{class:"rund",type:"button",title:"Vis på TV",onclick:()=>tvDialog(fv.liste,fv.i)},"📺"),
+      el("button",{class:"rund",type:"button",title:"Hent original",onclick:()=>hentOriginal(f)},"⬇"),
+      el("button",{class:"rund",type:"button",title:"Del",onclick:()=>del(f)},"↗")));
+    b.classList.toggle("medinfo",!!fv.info);
+    if(fv.info) b.append(infoPanel(f));
+    // diasshow
+    if(fv.dias){ clearTimeout(fv.dias.t); if(!fv.dias.pause && f.t!==1) fv.dias.t=setTimeout(()=>skift(1), fv.dias.interval*1000); }
+    rolig();
+  }
+  function infoPanel(f){
+    const s=sted(f), mp=mappe(f);
+    const r=(ik,v,u)=>el("div",{class:"r"},el("span",{class:"i"},ik),el("div",{class:"v"},v,u?el("small",null,u):null));
+    const p=el("div",{class:"info",onclick:e=>e.stopPropagation()},
+      el("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"4px"}}, el("b",null,"Oplysninger"), el("button",{class:"x",style:{background:"none",border:0,color:"var(--muted)",fontSize:"20px",cursor:"pointer"},type:"button",onclick:()=>{ fv.info=false; tegnFV(); }},"✕")),
+      r("📅", fmtDag(f.d)+" kl. "+fmtTid(f.d), f.dk==="n"? "Dato taget fra filnavnet" : f.dk==="f"? "Ingen dato i billedet – det er filens dato" : null),
+      s? r("📍", s.by, [s.omr,s.land].filter(Boolean).join(", ")) : (f.la!=null? r("📍", f.la.toFixed(4)+", "+f.lo.toFixed(4), "Stednavnet er ikke hentet endnu") : r("📍","Intet sted","Billedet har ingen GPS-position")),
+      kamera(f)? r("📷", kamera(f)) : null,
+      r(f.t===1?"🎞️":"🖼️", f.w&&f.h? `${f.w} × ${f.h}`+(f.t!==1? ` · ${(f.w*f.h/1e6).toFixed(1).replace(".",",")} MP`:"") : "—", str(f.z)+(f.t===1&&f.v? " · "+tid(f.v):"")),
+      r("📁", el("a",{href:"#mappe/"+enc(mp),onclick:e=>{ e.preventDefault(); lukFV(true); history.replaceState(null,"","#mappe/"+enc(mp)); route(); }}, mp||"(billedmappen)"), f.n));
+    if(f.la!=null){
+      p.append(el("div",{style:{display:"flex",gap:"8px",marginTop:"10px",flexWrap:"wrap"}},
+        el("button",{class:"btn lille",type:"button",onclick:()=>{ lukFV(true); history.replaceState(null,"",`#kort/${f.la},${f.lo},15`); route(); }},"🗺️ Vis på kortet"),
+        el("a",{class:"btn lille",style:{textDecoration:"none",color:"inherit"},href:`https://www.google.com/maps/search/?api=1&query=${f.la},${f.lo}`,target:"_blank",rel:"noopener"},"Google Maps ↗")));
+    }
+    return p;
+  }
+  async function hentOriginal(f){
+    try{ const r=await api(API+"/link/"+f.id+"?hent=1"); const u=(await r.json()).url; const a=el("a",{href:u,download:f.n}); document.body.append(a); a.click(); a.remove(); }
+    catch(e){ toast("Kunne ikke hente filen"); }
+  }
+  async function del(f){
+    if(!navigator.canShare || f.z>80e6){ hentOriginal(f); return; }
+    let fil=null;
+    visDialog(d=>{
+      const knap=el("button",{class:"btn primaer",type:"button",disabled:true,onclick:async()=>{ try{ await navigator.share({files:[fil]}); lukDialog(); }catch(e){ if(e.name!=="AbortError") toast("Kunne ikke dele billedet"); } }},"Gør klar …");
+      d.append(el("h2",null,"↗ Del", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")),
+        el("div",{class:"valg"}, el("img",{src:mini(f.id),alt:""}), el("div",{class:"vtxt"},el("b",null,f.n),el("div",{class:"muted"},str(f.z)))), el("div",{class:"felt"},knap));
+      (async()=>{
+        try{
+          const r=await api(API+"/link/"+f.id); const u=(await r.json()).url;
+          const blob=await (await fetch(u)).blob(); fil=new File([blob], f.n, {type:blob.type||"image/jpeg"});
+          if(!navigator.canShare({files:[fil]})){ lukDialog(); hentOriginal(f); return; }
+          knap.disabled=false; knap.textContent="Del billedet";
+        }catch(e){ knap.textContent="Kunne ikke hente billedet"; }
+      })();
+    });
+  }
+  function startDias(liste){ if(!liste||!liste.length) return; let l=liste; if(indst.bland){ l=liste.slice(); for(let i=l.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [l[i],l[j]]=[l[j],l[i]]; } } aabnFV(l,0,true); }
+  // swipe og taster
+  (function(){
+    const b=$("fv"); let x0=null,y0=null,t0=0;
+    b.addEventListener("touchstart",e=>{ if(!fv||fv.zoom||e.touches.length>1||e.target.closest(".info")){ x0=null; return; } x0=e.touches[0].clientX; y0=e.touches[0].clientY; t0=Date.now(); },{passive:true});
+    b.addEventListener("touchmove",e=>{ if(x0==null) return; const dx=e.touches[0].clientX-x0; const im=b.querySelector(".scene img.hoved, .scene video"); if(im&&Math.abs(dx)>10) im.style.transform=`translateX(${dx}px)`; },{passive:true});
+    b.addEventListener("touchend",e=>{ if(x0==null) return; const t=e.changedTouches[0], dx=t.clientX-x0, dy=t.clientY-y0; x0=null;
+      const im=b.querySelector(".scene img.hoved, .scene video"); if(im) im.style.transform="";
+      if(Math.abs(dx)>60 && Math.abs(dx)>Math.abs(dy)) skift(dx<0?1:-1);
+      else if(dy>110 && Math.abs(dy)>Math.abs(dx)*1.5 && Date.now()-t0<600) lukFV(); });
+    b.addEventListener("mousemove",()=>{ if(fv) rolig(); });
+    document.addEventListener("keydown",e=>{
+      if(e.target.matches("input,select,textarea")) return;
+      if(e.key==="Escape"){ if(!$("dialog").classList.contains("hidden")) lukDialog(); else if(fv) lukFV(); else if(vaelgTilstand) afslutValg(); }
+      if(!fv) return;
+      if(e.key==="ArrowRight") skift(1); else if(e.key==="ArrowLeft") skift(-1);
+      else if(e.key===" "){ e.preventDefault(); if(fv.dias){ fv.dias.pause=!fv.dias.pause; } else fv.dias={interval:indst.dias,t:null}; tegnFV(); }
+      else if(e.key==="f"||e.key==="F"){ const f=fv.liste[fv.i]; saetFav([f.id],!fav.has(f.id)); setTimeout(tegnFV,10); }
+      else if(e.key==="i"){ fv.info=!fv.info; tegnFV(); }
+    });
+  })();
+
+  // ================= DIALOGER =================
+  function visDialog(fyld){ const d=$("dialog"); d.innerHTML=""; const b=el("div",{class:"dboks",onclick:e=>e.stopPropagation()}); d.append(b); fyld(b); d.classList.remove("hidden"); d.onclick=lukDialog; }
+  function lukDialog(){ $("dialog").classList.add("hidden"); $("dialog").innerHTML=""; clearInterval(indstT); }
+  let indstT=null;
+  function aabnIndst(){
+    visDialog(d=>{
+      const tegn=()=>{
+        d.innerHTML="";
+        d.append(el("h2",null,"⚙️ Indstillinger", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")));
+        const st=status||{}, s=st.status||{};
+        d.append(el("div",{class:"statusgrid"},
+          el("div",{class:"stat"},el("b",null,tal((st.ialt||0)-(st.videoer||0))),"billeder"),
+          el("div",{class:"stat"},el("b",null,tal(st.videoer||0)),"videoer"),
+          el("div",{class:"stat"},el("b",null,tal(st.medGps||0)),"med GPS-position"),
+          el("div",{class:"stat"},el("b",null,tal(st.steder||0)),"forskellige steder")));
+        const fremg=(t,a,b)=>[el("div",{class:"muted",style:{marginTop:"10px"}},`${t} ${tal(a)} af ${tal(b)}`), el("div",{class:"progress"},el("i",{style:{width:(b?a/b*100:0)+"%"}}))];
+        if(s.scanner) d.append(el("div",{class:"muted",style:{marginTop:"10px"}},"🔎 Gennemgår NAS'en …"));
+        if(s.meta&&s.metaIalt) d.append(...fremg("📅 Læser dato, sted og kamera:",s.metaFaerdig,s.metaIalt));
+        if(s.steder&&s.stederIalt) d.append(...fremg("📍 Henter stednavne:",s.stederFaerdig,s.stederIalt));
+        if(s.mini&&s.miniIalt) d.append(...fremg("🖼️ Laver miniaturer:",s.miniFaerdig,s.miniIalt));
+        if(s.fejl) d.append(el("p",{style:{color:"var(--rod)"}},"⚠️ "+s.fejl));
+        if(st.ialt && !s.heif) d.append(el("p",{class:"muted"},"ℹ️ iPhone-billeder (HEIC) kan ikke læses endnu – Home Assistant installerer det nødvendige ved næste genstart."));
+
+        d.append(el("h3",null,"📁 Billedmappe"));
+        d.append(el("div",{class:"muted"}, st.stiFindes? "✓ Mappen er fundet: " : "✗ Mappen findes ikke: ", el("code",null,st.sti||"(ingen valgt)")));
+        if(st.admin){
+          const inp=el("input",{type:"text",value:st.sti||"",placeholder:"/media/film/Billeder"});
+          const sel=el("select",{onchange:e=>{ if(e.target.value) inp.value=e.target.value; }}, el("option",{value:""},"Vælg en mappe Home Assistant kan se …"), (st.forslag||[]).map(f=>el("option",{value:f},f)));
+          const udl=el("input",{type:"text",value:(st.udeluk||[]).join(", "),placeholder:"Backup, Film"});
+          d.append(el("div",{class:"felt"},sel), el("div",{class:"felt"},inp),
+            el("div",{class:"muted",style:{marginTop:"8px"}},"Spring disse mapper over (adskil med komma):"), el("div",{class:"felt"},udl),
+            el("div",{class:"felt"}, el("button",{class:"btn primaer lille",type:"button",onclick:async e=>{
+              e.target.disabled=true;
+              const r=await api(API+"/indstillinger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sti:inp.value.trim(), udeluk:udl.value.split(",").map(x=>x.trim()).filter(Boolean)})});
+              e.target.disabled=false; toast(r.ok?"Gemt – billederne gennemgås nu":"Kunne ikke gemme"); setTimeout(opdater,1500);
+            }},"Gem")));
+          if(!st.stiFindes){
+            d.append(el("h3",null,"Sådan kobler du NAS'en på"), el("ol",{class:"trin"},
+              el("li",null,"Har du allerede tilføjet NAS'en til Biograf (som »film«), ligger billederne typisk i ", el("code",null,"/media/film/<mappenavn>"), " – vælg den på listen ovenfor."),
+              el("li",null,"Ellers: Indstillinger → System → Lager → ", el("b",null,"Tilføj netværkslager"), ". Anvendelse: Medier · Samba/Windows (CIFS) · Fjerndeling: den deling billederne ligger på."),
+              el("li",null,"Vælg mappen ovenfor og tryk Gem.")));
+          }
+          const tj=el("input",{type:"checkbox",checked:st.stednavne!==false,onchange:async e=>{ await api(API+"/indstillinger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({steder:e.target.checked})}); toast("Gemt"); }});
+          d.append(el("h3",null,"📍 Stednavne"), el("label",{class:"tjek"},tj,"Hent stednavne (by og land) til billeder med GPS-position fra OpenStreetMap"),
+            el("div",{class:"muted"},"Kun positionen (rundet til ca. 2 km) sendes – aldrig billederne."));
+        }
+        d.append(el("h3",null,"På denne enhed"));
+        d.append(el("label",{class:"tjek"}, el("input",{type:"checkbox",checked:indst.skjulSkaerm,onchange:e=>{ indst.skjulSkaerm=e.target.checked; ls.set("fg_skjulskaerm",indst.skjulSkaerm); render(false); }}), "Skjul skærmbilleder i tidslinjen"));
+        d.append(el("label",{class:"tjek"}, el("input",{type:"checkbox",checked:indst.bland,onchange:e=>{ indst.bland=e.target.checked; ls.set("fg_bland",indst.bland); }}), "Bland billederne i diasshow"));
+        d.append(el("div",{class:"felt"}, el("span",{class:"muted"},"Diasshow – sekunder pr. billede:"), el("select",{style:{flex:"0 0 auto"},onchange:e=>{ indst.dias=+e.target.value; ls.set("fg_dias",indst.dias); }}, [3,5,8,12,20,30].map(n=>el("option",{value:n,selected:indst.dias===n},n)))));
+        d.append(el("div",{class:"felt",style:{marginTop:"16px",flexWrap:"wrap"}},
+          el("button",{class:"btn lille",type:"button",onclick:async()=>{ await api(API+"/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); toast("Gennemgår NAS'en …"); setTimeout(opdater,1500); }},"🔄 Scan NAS'en igen")));
+        d.append(el("p",{class:"muted",style:{marginTop:"16px"}}, `Fotografi ${VERSION}`+(mig? ` · logget ind som ${mig.navn}`:"")+(st.cache? ` · miniaturer i ${st.cache}`:"")));
+      };
+      tegn();
+      clearInterval(indstT); indstT=setInterval(async()=>{ await hentStatus(); if(!$("dialog").classList.contains("hidden") && !d.contains(document.activeElement)) tegn(); },4000);
+    });
+  }
+
+  // ================= TV =================
+  let tvAktiv=null, tvT=null;
+  async function tvDialog(liste, i){
+    let tv=[];
+    try{ const r=await api(API+"/tv"); if(r.ok) tv=(await r.json()).tv; }catch(e){}
+    visDialog(d=>{
+      d.append(el("h2",null,"📺 Vis på TV", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")));
+      if(!tv.length){ d.append(el("p",{class:"muted"},"Home Assistant kan ikke se nogen tændte Chromecasts eller Google TV'er lige nu.")); return; }
+      let valgtTv=tv.find(t=>t.state!=="off")||tv[0];
+      const tvsel=el("select",{onchange:e=>valgtTv=tv.find(t=>t.id===e.target.value)}, tv.map(t=>el("option",{value:t.id,selected:t===valgtTv},t.navn+(t.state==="off"?" (slukket)":""))));
+      const sek=el("select",null,[5,8,12,20,30,60].map(n=>el("option",{value:n,selected:n===Math.max(5,indst.dias)},n+" sek.")));
+      const bl=el("input",{type:"checkbox",checked:indst.bland});
+      d.append(el("div",{class:"felt"},tvsel));
+      const send=async(interval)=>{
+        lukDialog();
+        const ids=liste.map(f=>f.id);
+        const r=await api(API+"/tv/vis",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tv:valgtTv.id, fotos:interval? ids:[ids[i]], start:interval? i:0, interval:interval||0, bland:interval? bl.checked:false})});
+        if(!r.ok){ let t="TV'et svarede ikke"; try{ t=(await r.json()).message||t; }catch(e){} toast(t); return; }
+        tvAktiv=await r.json(); tegnTv(); planTv(3000); toast("Vises på "+valgtTv.navn);
+      };
+      d.append(el("div",{class:"valg",onclick:()=>send(0)}, el("img",{src:mini(liste[i].id),alt:""}), el("div",{class:"vtxt"},el("b",null,"Kun dette billede"))));
+      if(liste.length>1){
+        d.append(el("div",{class:"valg",onclick:e=>{ if(e.target.closest("select,input,label")) return; send(+sek.value); }}, el("div",{class:"ph"},"▶"),
+          el("div",{class:"vtxt"},el("b",null,`Diasshow med ${flertal(liste.length,"billede","billeder")}`), el("div",{class:"muted"},"Kører videre, selvom telefonen bliver låst")),
+        ));
+        d.append(el("div",{class:"felt"}, el("span",{class:"muted"},"Skift hvert:"), sek, el("label",{class:"tjek",style:{margin:0}},bl,"Bland")));
+      }
+    });
+  }
+  function tegnTv(){
+    const b=$("tvbar");
+    document.body.classList.toggle("tvaktiv",!!(tvAktiv&&tvAktiv.aktiv));
+    if(!tvAktiv||!tvAktiv.aktiv){ b.classList.add("hidden"); return; }
+    b.innerHTML=""; b.classList.remove("hidden");
+    const k=(t,h,title)=>el("button",{type:"button",title,onclick:()=>tvStyr(h)},t);
+    const f=byId[tvAktiv.foto];
+    b.append(f? el("img",{src:mini(f.id),alt:""}):el("span",null,"📺"),
+      el("div",{class:"tt"},el("b",null,"📺 "+tvAktiv.tv), tvAktiv.n>1? `${tvAktiv.i+1} af ${tal(tvAktiv.n)}`+(tvAktiv.pause?" · pause":"") : (f? fmtDag(f.d):"")),
+      tvAktiv.n>1? k("⏮","forrige","Forrige"):null, tvAktiv.n>1? k(tvAktiv.pause?"▶":"⏸", tvAktiv.pause?"play":"pause", "Pause"):null, tvAktiv.n>1? k("⏭","naeste","Næste"):null, k("✕","stop","Stop"));
+  }
+  async function tvStyr(h){
+    if(!tvAktiv) return;
+    try{
+      const r=await api(API+"/tv/styr",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({tv:tvAktiv.id, handling:h})});
+      tvAktiv = r.ok? await r.json() : {aktiv:false};
+      if(h==="stop") tvAktiv={aktiv:false};
+    }catch(e){ toast("TV'et svarede ikke"); }
+    tegnTv();
+  }
+  function planTv(ms){ clearTimeout(tvT); tvT=setTimeout(hentTvAktive, ms||5000); }
+  async function hentTvAktive(){
+    try{ const r=await api(API+"/tv"); if(r.ok){ const j=await r.json(); tvAktiv=j.aktive[0]||null; tegnTv(); } }catch(e){}
+    if(tvAktiv&&tvAktiv.aktiv&&!document.hidden) planTv(5000);
+  }
+
+  // ================= SØG / KNAPPER =================
+  function rydSoeg(){ $("soeg").value=""; filterQ=""; $("ryd").classList.add("hidden"); }
+  let soegT=null;
+  $("soeg").addEventListener("input",e=>{ clearTimeout(soegT); soegT=setTimeout(()=>{ filterQ=e.target.value.trim(); $("ryd").classList.toggle("hidden",!filterQ); render(true); },250); });
+  $("ryd").onclick=()=>{ rydSoeg(); render(true); };
+  $("logo").onclick=()=>{ rydSoeg(); gaaTil("#tid"); window.scrollTo(0,0); };
+  $("indstKnap").onclick=()=>aabnIndst();
+
+  // ================= LOGIN (samme Home Assistant-login som de andre apps) =================
+  let inFrame=false; try{ inFrame = window.self !== window.top; }catch(e){ inFrame=true; }
+  const APP_BASE = location.origin + "/fotografi-app/";
+  const CLIENT_ID = APP_BASE, REDIRECT_URI = APP_BASE + "index.html";
+  const authGet=()=>ls.get("fg_auth",null);
+  const authSet=a=>{ try{ a?localStorage.setItem("fg_auth",JSON.stringify(a)):localStorage.removeItem("fg_auth"); }catch(e){} };
+  function fetchT(url, opts, ms){ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(), ms||60000); return fetch(url, Object.assign({}, opts||{}, {signal:ac.signal})).finally(()=>clearTimeout(t)); }
+  async function tokenRequest(params){
+    const r=await fetchT("/auth/token",{method:"POST",body:new URLSearchParams(params)});
+    if(!r.ok){ const e=new Error("auth "+r.status); e.status=r.status; throw e; }
+    const j=await r.json();
+    return {access_token:j.access_token, refresh_token:j.refresh_token||params.refresh_token, expires:Date.now()+(j.expires_in||1800)*1000, clientId:params.client_id};
+  }
+  async function parentToken(){
+    try{ if(!inFrame) return null; const ha=window.parent.document.querySelector("home-assistant"); const a=ha&&ha.hass&&ha.hass.auth; if(!a) return null; if(a.expired) await Promise.race([a.refreshAccessToken(), new Promise((_,rej)=>setTimeout(()=>rej(new Error("timeout")),15000))]); return a.accessToken||null; }catch(e){ return null; }
+  }
+  async function getToken(force){
+    const pt=await parentToken(); if(pt) return pt;
+    let a=authGet();
+    if(!a){ const h=ls.get("hassTokens",null); if(h&&h.refresh_token&&h.clientId) a={access_token:h.access_token,refresh_token:h.refresh_token,expires:h.expires||0,clientId:h.clientId,borrowed:true}; }
+    if(!a) return null;
+    if(!force && a.access_token && a.expires>Date.now()+30000) return a.access_token;
+    try{ const n=await tokenRequest({grant_type:"refresh_token",refresh_token:a.refresh_token,client_id:a.clientId}); if(!a.borrowed) authSet(n); return n.access_token; }
+    catch(e){ if(e.status===400||e.status===403){ if(!a.borrowed) authSet(null); return null; } throw e; }
+  }
+  function startLogin(){
+    const st=Math.random().toString(36).slice(2); try{ localStorage.setItem("fg_state",st); }catch(e){}
+    location.href="/auth/authorize?response_type=code&client_id="+encodeURIComponent(CLIENT_ID)+"&redirect_uri="+encodeURIComponent(REDIRECT_URI)+"&state="+encodeURIComponent(st);
+  }
+  async function handleLoginReturn(){
+    const q=new URLSearchParams(location.search); const code=q.get("code"); if(!code) return;
+    history.replaceState(null,"",location.pathname+location.hash);
+    let expected=null; try{ expected=localStorage.getItem("fg_state"); localStorage.removeItem("fg_state"); }catch(e){}
+    if(expected && q.get("state")!==expected){ toast("Login mislykkedes – prøv igen"); return; }
+    try{ authSet(await tokenRequest({grant_type:"authorization_code",code,client_id:CLIENT_ID})); toast("Logget ind"); }catch(e){ toast("Login mislykkedes – prøv igen"); }
+  }
+  async function api(path,opts={},retried){
+    const t=await getToken(retried);
+    if(!t){ const e=new Error("login"); e.login=true; throw e; }
+    const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}));
+    if(r.status===401 && !retried) return api(path,opts,true);
+    if(r.status===401){ authSet(null); const e=new Error("login"); e.login=true; throw e; }
+    return r;
+  }
+  function visBar(tekst, cls){ const b=$("syncBar"); if(!tekst){ b.classList.add("hidden"); return; } b.className=cls||""; b.textContent=tekst; }
+  $("syncBar").addEventListener("click",()=>{ const b=$("syncBar"); if(b.dataset.login) startLogin(); else if(b.dataset.nyt){ b.dataset.nyt=""; visBar(""); render(false); } else opdater(); });
+
+  // ================= HENT FRA SERVEREN =================
+  async function hentStatus(){ try{ const r=await api(API+"/status"); if(r.ok){ status=await r.json(); ls.set("fg_status",status); } }catch(e){ if(e.login) throw e; } }
+  async function hentMig(){ try{ const r=await api(API+"/mig"); if(r.ok){ mig=await r.json(); ls.set("fg_mig",mig); } }catch(e){ if(e.login) throw e; } }
+  async function hentMine(){ try{ const r=await api(API+"/mine"); if(r.ok){ fav=new Set((await r.json()).favoritter); ls.set("fg_fav",[...fav]); } }catch(e){ if(e.login) throw e; } }
+  let albumsHentet=false;
+  async function hentAlbums(){ try{ const r=await api(API+"/albums"); if(r.ok){ const foer=JSON.stringify(albums); albums=(await r.json()).albums; albumsHentet=true; ls.set("fg_albums",albums); if(foer!==JSON.stringify(albums) && ["albums","album"].includes(rute.navn) && !fv && !vaelgTilstand) render(false); } }catch(e){ if(e.login) throw e; } }
+  let sidstBib=0;
+  async function hentBib(travlt){
+    if(travlt && bib && Date.now()-sidstBib<30000) return false;
+    const r=await api(API+"/bibliotek"+(bib?"?har="+encodeURIComponent(bib.etag):""));
+    if(r.status===404){ const e=new Error("mangler"); e.missing=true; throw e; }
+    if(!r.ok) throw new Error("bib "+r.status);
+    const j=await r.json();
+    sidstBib=Date.now();
+    if(j.uaendret) return false;
+    const foerste=!bib||!F.length;
+    bib=j; indexer(); gemBib();
+    return foerste? "foerste" : true;
+  }
+  let opdT=null, henter=false;
+  async function opdater(){
+    if(henter) return; henter=true; clearTimeout(opdT);
+    let travlt=false;
+    try{
+      $("syncBar").dataset.login="";
+      await Promise.all([hentStatus(), hentMig(), hentMine(), hentAlbums()]);
+      const s=(status&&status.status)||{}; travlt = !!(s.scanner||s.meta||s.steder);
+      const nyt=await hentBib(travlt);
+      const roligt = !fv && $("dialog").classList.contains("hidden") && !vaelgTilstand && rute.navn!=="kort";
+      if(nyt==="foerste" || (nyt && roligt && window.scrollY<300)){ visBar(""); render(false); }
+      else if(nyt){ $("syncBar").dataset.nyt="1"; visBar("Der er nye billeder – tryk for at vise dem","info"); }
+      else if(!$("syncBar").dataset.nyt) visBar("");
+      opdaterBanners();
+    }catch(e){
+      if(e.login){ $("syncBar").dataset.login="1"; visBar("Ikke logget ind – tryk her for at logge ind med din Home Assistant-bruger","error"); }
+      else if(e.missing) visBar("Fotografi svarer ikke – er integrationen sat op i Home Assistant? Tryk for at prøve igen","error");
+      else visBar(navigator.onLine? "Kunne ikke hente fra Home Assistant – tryk for at prøve igen" : "Ingen forbindelse – viser det gemte","error");
+    }finally{ henter=false; opdT=setTimeout(opdater, travlt? 6000 : 300000); }
+  }
+
+  // ================= START =================
+  window.addEventListener("popstate",()=>{ if(fv && !location.hash.endsWith("|v")) lukFV(true); });
+  if(location.hash.endsWith("|v")) history.replaceState(null,"",location.pathname+location.hash.slice(0,-2));
+  rute=parse();
+  if("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+  (async()=>{
+    await laesGemt();
+    render(true);
+    await handleLoginReturn();
+    opdater();
+    hentTvAktive();
+    window.addEventListener("online",()=>opdater());
+    document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ opdater(); hentTvAktive(); } });
+  })();
+})();
+</script>
+</body>
+</html>
