@@ -122,6 +122,9 @@ class Fotografi:
         gemt = _laes_json(self.root / "fotos.json", {})
         if isinstance(gemt, dict) and isinstance(gemt.get("fotos"), dict):
             self.fotos = gemt["fotos"]
+            for r in self.fotos.values():
+                if "g" in r and not scanner.gyldig_gps(r["g"]):
+                    del r["g"]
             self.scannet = gemt.get("scannet", 0)
         self.steder = _laes_json(self.root / "steder.json", {})
         self.albums = _laes_json(self.root / "albums.json", [])
@@ -199,6 +202,8 @@ class Fotografi:
             if not rec:
                 continue
             meta = scanner.laes_meta(os.path.join(sti, rec["r"]), rec["r"], rec["m"], self.tz)
+            if "g" in meta and not scanner.gyldig_gps(meta["g"]):
+                del meta["g"]
             ny = {"r": rec["r"], "s": rec["s"], "m": rec["m"], **meta}
             with self._laas:
                 if fid in self.fotos:

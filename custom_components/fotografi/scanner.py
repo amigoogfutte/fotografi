@@ -6,6 +6,7 @@ Ingen Home Assistant-afhængigheder her, så den kan testes for sig.
 from __future__ import annotations
 
 import json
+import math
 import logging
 import os
 import re
@@ -149,6 +150,19 @@ def _rationel(x) -> float:
             return 0.0
 
 
+def gyldig_gps(g) -> bool:
+    """Rigtig position? Afviser NaN (fx 0/0 i EXIF), 0,0 og tal uden for kortet."""
+    try:
+        la, lo = float(g[0]), float(g[1])
+    except (TypeError, ValueError, IndexError):
+        return False
+    if not (math.isfinite(la) and math.isfinite(lo)):
+        return False
+    if abs(la) < 0.0001 and abs(lo) < 0.0001:
+        return False
+    return abs(la) <= 90 and abs(lo) <= 180
+
+
 def _gps(gps: dict) -> list[float] | None:
     try:
         lat, lon = gps.get(2), gps.get(4)
@@ -160,7 +174,7 @@ def _gps(gps: dict) -> list[float] | None:
             la = -la
         if str(gps.get(3, "E")).upper().startswith("W"):
             lo = -lo
-        if abs(la) < 0.0001 and abs(lo) < 0.0001 or abs(la) > 90 or abs(lo) > 180:
+        if not gyldig_gps([la, lo]):
             return None
         return [round(la, 5), round(lo, 5)]
     except Exception:  # noqa: BLE001
@@ -271,7 +285,7 @@ def _laes_video(sti: str, tz) -> dict:
         mm = _ISO6709.match(loc)
         if mm:
             la, lo = float(mm.group(1)), float(mm.group(2))
-            if abs(la) <= 90 and abs(lo) <= 180 and (abs(la) > 0.0001 or abs(lo) > 0.0001):
+            if gyldig_gps([la, lo]):
                 m["g"] = [round(la, 5), round(lo, 5)]
     k = kamera_navn(tags.get("com.apple.quicktime.make") or tags.get("make"), tags.get("com.apple.quicktime.model") or tags.get("model"))
     if k:

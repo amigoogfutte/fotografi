@@ -213,7 +213,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.0.0";
+  const VERSION = "1.0.1";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
