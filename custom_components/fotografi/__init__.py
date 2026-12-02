@@ -238,6 +238,8 @@ class Fotografi:
                     nye[fid] = g
                     continue
                 rec = {"r": rel, "s": s, "m": m}
+                if g and g.get("rot"):
+                    rec["rot"] = g["rot"]
                 if rod != self.indst.get("sti"):
                     rec["q"] = rod
                 nye[fid] = rec
@@ -265,6 +267,8 @@ class Fotografi:
             ny = {"r": rec["r"], "s": rec["s"], "m": rec["m"], **meta}
             if rec.get("q"):
                 ny["q"] = rec["q"]
+            if rec.get("rot"):
+                ny["rot"] = rec["rot"]
             with self._laas:
                 if fid in self.fotos:
                     self.fotos[fid] = ny
@@ -367,7 +371,7 @@ class Fotografi:
         kilde = self.fuld_sti(rec)
         video = rec.get("t") == "v" or scanner.type_af(rec["r"]) == "v"
         try:
-            ok = scanner.lav_billede(kilde, str(maal), 300 if art == "mini" else 2048, kort_side=art == "mini", video=video)
+            ok = scanner.lav_billede(kilde, str(maal), 300 if art == "mini" else 2048, kort_side=art == "mini", video=video, rot=rec.get("rot") or 0)
         except Exception as err:  # noqa: BLE001
             _LOGGER.debug("Fotografi: kunne ikke lave %s af %s: %s", art, rec["r"], err)
             ok = False
@@ -418,6 +422,26 @@ class Fotografi:
         finally:
             self.status["mini"] = False
 
+    def roter(self, fid: str, grader: int) -> int | None:
+        """Drej et billede (gemmes, så det vender rigtigt overalt). Miniaturerne laves forfra."""
+        with self._laas:
+            rec = self.fotos.get(fid)
+            if not rec or rec.get("t") == "v":
+                return None
+            rot = ((rec.get("rot") or 0) + grader) % 360
+            if rot:
+                rec["rot"] = rot
+            else:
+                rec.pop("rot", None)
+            self._aendret()
+        for art in ("mini", "stor"):
+            try:
+                self._cache_fil(art, fid).unlink()
+            except OSError:
+                pass
+        self._gem_fotos()
+        return rot
+
     # ---------------------------------------------------------------- til appen
     def etag(self) -> str:
         return f"{self.scannet}-{self.ver}"
@@ -455,8 +479,10 @@ class Fotografi:
                         steder.append(st)
                     si = stedliste[noegle]
             typ = {"v": 1, "s": 2}.get(r.get("t"), 0)
-            fotos.append([fid, mi, navn, r["d"], r.get("w") or 0, r.get("h") or 0, si, ki, typ, r.get("v") or 0,
-                          g[0] if g else None, g[1] if g else None, r.get("s") or 0, r.get("dk") or "f"])
+            rot = r.get("rot") or 0
+            w, h = (r.get("h") or 0, r.get("w") or 0) if rot in (90, 270) else (r.get("w") or 0, r.get("h") or 0)
+            fotos.append([fid, mi, navn, r["d"], w, h, si, ki, typ, r.get("v") or 0,
+                          g[0] if g else None, g[1] if g else None, r.get("s") or 0, r.get("dk") or "f", rot])
         fotos.sort(key=lambda x: x[3], reverse=True)
         data = json.dumps({"etag": tag, "fotos": fotos, "mapper": list(mapper), "kameraer": list(kameraer), "steder": steder,
                            "scannet": self.scannet}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -678,6 +704,20 @@ class AlbumsView(_View):
         return self.json({"album": a, "albums": self.foto.albums})
 
 
+class RoterView(_View):
+    url = "/api/fotografi/roter"
+    name = "api:fotografi:roter"
+
+    async def post(self, request: web.Request) -> web.Response:
+        obj = await _json(request)
+        if obj is None or not isinstance(obj.get("id"), str) or not ID_RE.match(obj["id"]) or obj.get("grader") not in (90, -90, 180):
+            return self.json_message("Forkert indhold", 400)
+        rot = await self.hass.async_add_executor_job(self.foto.roter, obj["id"], obj["grader"])
+        if rot is None:
+            return self.json_message("Billedet findes ikke", 404)
+        return self.json({"rot": rot, "etag": self.foto.etag()})
+
+
 class MigView(_View):
     url = "/api/fotografi/mig"
     name = "api:fotografi:mig"
@@ -712,7 +752,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, foto), StatusView(hass, foto), IndstillingerView(hass, foto), ScanView(hass, foto),
                      BilledeView(hass, foto), OriginalLinkView(hass, foto), FilView(hass, foto), MineView(hass, foto),
-                     AlbumsView(hass, foto), MigView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
+                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(

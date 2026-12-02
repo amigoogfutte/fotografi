@@ -327,7 +327,7 @@ def laes_meta(sti: str, rel: str, mtime: int, tz) -> dict:
 # ---------------------------------------------------------------- miniaturer
 
 
-def lav_billede(kilde: str, maal: str, maks: int, kort_side: bool = False, video: bool = False) -> bool:
+def lav_billede(kilde: str, maal: str, maks: int, kort_side: bool = False, video: bool = False, rot: int = 0) -> bool:
     """Lav en JPEG-udgave af billedet/videoen. kort_side: maks gælder den korte side (til miniaturer)."""
     os.makedirs(os.path.dirname(maal), exist_ok=True)
     tmp = maal + ".tmp"
@@ -352,6 +352,8 @@ def lav_billede(kilde: str, maal: str, maks: int, kort_side: bool = False, video
         if (im.format or "").upper() == "JPEG":
             im.draft("RGB", (maks, maks) if not kort_side else (maks * 3, maks * 3))
         im = ImageOps.exif_transpose(im)
+        if rot % 360:  # drejet med ↻ i appen (med uret)
+            im = im.rotate(-(rot % 360), expand=True)
         if im.mode in ("RGBA", "LA", "P"):
             im = im.convert("RGBA")
             bag = Image.new("RGB", im.size, (24, 26, 32))

@@ -213,7 +213,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.1.0";
+  const VERSION = "1.2.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -242,8 +242,9 @@
   const fmtMnd = m => cap(MDR[+m.slice(5,7)-1])+" "+m.slice(0,4);
   const fmtTid = d => d.slice(11,16);
   const kortDag = d => { const dt=new Date(d.slice(0,10)+"T12:00:00"); return cap(DAGE[dt.getDay()].slice(0,3))+". "+(+d.slice(8,10))+". "+MDR[+d.slice(5,7)-1].slice(0,3)+". "+d.slice(0,4); };
-  const mini = id => API+"/mini/"+id+".jpg";
-  const stor = id => API+"/stor/"+id+".jpg";
+  const rv = id => { const f=byId[id]; return f&&f.rot? "?r="+f.rot : ""; };  // ny adresse når billedet er drejet
+  const mini = id => API+"/mini/"+id+".jpg"+rv(id);
+  const stor = id => API+"/stor/"+id+".jpg"+rv(id);
   const flertal = (n,en,flere) => tal(n)+" "+(n===1?en:flere);
 
   // ================= DATA =================
@@ -254,7 +255,7 @@
   let status=ls.get("fg_status",null), mig=ls.get("fg_mig",null);
   const indst={ skjulSkaerm: ls.get("fg_skjulskaerm",false), dias: ls.get("fg_dias",5), bland: ls.get("fg_bland",false) };
   function indexer(){
-    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13]}));
+    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13],rot:a[14]||0}));
     byId={}; for(const f of F) byId[f.id]=f;
     soegIdx=null; trae=null;
   }
@@ -808,6 +809,7 @@
     const n=fv.i+r;
     if(n<0||n>=fv.liste.length){ if(fv.dias && n>=fv.liste.length){ fv.i=0; tegnFV(); } return; }
     fv.i=n; tegnFV();
+    const rg=roterTil[fv.liste[fv.i].id]; if(rg){ const im=$("fv").querySelector(".scene img.hoved"); if(im) im.style.transform=`rotate(${rg}deg)`; }
   }
   async function videoUrl(id){ const r=await api(API+"/link/"+id); if(!r.ok) throw new Error("link"); return (await r.json()).url; }
   function tegnFV(){
@@ -844,6 +846,7 @@
     b.append(el("button",{class:"pil v",type:"button","aria-label":"Forrige",onclick:()=>skift(-1)},"‹"), el("button",{class:"pil h",type:"button","aria-label":"Næste",onclick:()=>skift(1)},"›"));
     b.append(el("div",{class:"fvbund"},
       el("button",{class:"rund",type:"button",title:"Diasshow",onclick:()=>{ if(fv.dias){ fv.dias.pause=!fv.dias.pause; } else fv.dias={interval:indst.dias,t:null}; tegnFV(); }}, fv.dias&&!fv.dias.pause? "⏸":"▶"),
+      f.t!==1? el("button",{class:"rund",type:"button",title:"Drej billedet (med uret)",onclick:()=>roter(f)},"↻") : null,
       el("button",{class:"rund",type:"button",title:"Læg i album",onclick:()=>vaelgAlbum([f.id])},"➕"),
       el("button",{class:"rund",type:"button",title:"Vis på TV",onclick:()=>tvDialog(fv.liste,fv.i)},"📺"),
       el("button",{class:"rund",type:"button",title:"Hent original",onclick:()=>hentOriginal(f)},"⬇"),
@@ -870,6 +873,29 @@
         el("a",{class:"btn lille",style:{textDecoration:"none",color:"inherit"},href:`https://www.google.com/maps/search/?api=1&query=${f.la},${f.lo}`,target:"_blank",rel:"noopener"},"Google Maps ↗")));
     }
     return p;
+  }
+  let roterT=null, roterTil={};
+  function roter(f){
+    // Drej med det samme på skærmen; gem først når man holder op med at trykke
+    roterTil[f.id]=((roterTil[f.id]||0)+90)%360;
+    const im=$("fv").querySelector(".scene img.hoved");
+    if(im){ im.style.transition="transform .25s"; im.style.transform=`rotate(${roterTil[f.id]}deg)`; }
+    clearTimeout(roterT);
+    roterT=setTimeout(async()=>{
+      const alle=roterTil; roterTil={};
+      for(const [id,g] of Object.entries(alle)){
+        if(!g) continue;
+        try{
+          const r=await api(API+"/roter",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id, grader:g===270?-90:g})});
+          if(!r.ok){ toast("Kunne ikke dreje billedet"); continue; }
+          const j=await r.json(); const x=byId[id];
+          if(x){ if(g!==180){ const w=x.w; x.w=x.h; x.h=w; } x.rot=j.rot; }
+          if(bib){ const a=bib.fotos.find(a=>a[0]===id); if(a){ a[14]=j.rot; a[4]=x.w; a[5]=x.h; } bib.etag=j.etag; gemBib(); }
+          document.querySelectorAll(`.flise[data-id="${id}"] img`).forEach(i=>{ i.src=mini(id); });
+        }catch(e){ toast("Kunne ikke dreje billedet"); }
+      }
+      if(fv){ const c=fv.liste[fv.i]; if(c && alle[c.id]) tegnFV(); }
+    },900);
   }
   async function hentOriginal(f){
     try{ const r=await api(API+"/link/"+f.id+"?hent=1"); const u=(await r.json()).url; const a=el("a",{href:u,download:f.n}); document.body.append(a); a.click(); a.remove(); }
