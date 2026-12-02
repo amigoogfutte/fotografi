@@ -213,7 +213,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.0.1";
+  const VERSION = "1.1.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -937,24 +937,32 @@
         if(s.fejl) d.append(el("p",{style:{color:"var(--rod)"}},"⚠️ "+s.fejl));
         if(st.ialt && !s.heif) d.append(el("p",{class:"muted"},"ℹ️ iPhone-billeder (HEIC) kan ikke læses endnu – Home Assistant installerer det nødvendige ved næste genstart."));
 
-        d.append(el("h3",null,"📁 Billedmappe"));
-        d.append(el("div",{class:"muted"}, st.stiFindes? "✓ Mappen er fundet: " : "✗ Mappen findes ikke: ", el("code",null,st.sti||"(ingen valgt)")));
+        d.append(el("h3",null,"📁 Billedmapper"));
+        const kilder=st.kilder||(st.sti?[{sti:st.sti,navn:st.sti,findes:st.stiFindes,antal:st.ialt}]:[]);
+        const gemStier=async(stier,udeluk)=>{
+          const data={stier}; if(udeluk) data.udeluk=udeluk;
+          const r=await api(API+"/indstillinger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+          toast(r.ok?"Gemt – billederne gennemgås nu":"Kunne ikke gemme"); await hentStatus(); tegn(); setTimeout(opdater,1500);
+        };
+        if(!kilder.length) d.append(el("div",{class:"muted"},"Der er ikke valgt nogen billedmappe endnu."));
+        for(const k of kilder){
+          d.append(el("div",{class:"valg",style:{cursor:"default"}}, el("div",{class:"ph"}, k.findes?"📁":"⚠️"),
+            el("div",{class:"vtxt"}, el("b",null,k.navn), el("div",{class:"muted"}, el("code",null,k.sti)), el("div",{class:"muted"}, k.findes? "✓ Fundet · "+flertal(k.antal||0,"fil","filer") : "✗ Kan ikke nås lige nu"+(k.antal? " – de "+tal(k.antal)+" billeder derfra bliver vist alligevel":""))),
+            st.admin? el("button",{class:"btn lille fare",type:"button",title:"Fjern mappen (billederne bliver på NAS'en)",onclick:()=>{ if(confirm(`Fjern »${k.navn}« fra Fotografi? Billederne bliver liggende, hvor de er.`)) gemStier(kilder.map(x=>x.sti).filter(x=>x!==k.sti)); }},"Fjern") : null));
+        }
         if(st.admin){
-          const inp=el("input",{type:"text",value:st.sti||"",placeholder:"/media/film/Billeder"});
-          const sel=el("select",{onchange:e=>{ if(e.target.value) inp.value=e.target.value; }}, el("option",{value:""},"Vælg en mappe Home Assistant kan se …"), (st.forslag||[]).map(f=>el("option",{value:f},f)));
+          const inp=el("input",{type:"text",value:"",placeholder:"/media/film/Billeder"});
+          const sel=el("select",{onchange:e=>{ if(e.target.value) inp.value=e.target.value; }}, el("option",{value:""},"Vælg en mappe Home Assistant kan se …"), (st.forslag||[]).filter(f=>!kilder.some(k=>k.sti===f)).map(f=>el("option",{value:f},f)));
           const udl=el("input",{type:"text",value:(st.udeluk||[]).join(", "),placeholder:"Backup, Film"});
-          d.append(el("div",{class:"felt"},sel), el("div",{class:"felt"},inp),
-            el("div",{class:"muted",style:{marginTop:"8px"}},"Spring disse mapper over (adskil med komma):"), el("div",{class:"felt"},udl),
-            el("div",{class:"felt"}, el("button",{class:"btn primaer lille",type:"button",onclick:async e=>{
-              e.target.disabled=true;
-              const r=await api(API+"/indstillinger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sti:inp.value.trim(), udeluk:udl.value.split(",").map(x=>x.trim()).filter(Boolean)})});
-              e.target.disabled=false; toast(r.ok?"Gemt – billederne gennemgås nu":"Kunne ikke gemme"); setTimeout(opdater,1500);
-            }},"Gem")));
-          if(!st.stiFindes){
-            d.append(el("h3",null,"Sådan kobler du NAS'en på"), el("ol",{class:"trin"},
+          d.append(el("div",{class:"muted",style:{marginTop:"10px"}},"Tilføj en billedmappe:"), el("div",{class:"felt"},sel), el("div",{class:"felt"},inp,
+              el("button",{class:"btn primaer lille",type:"button",onclick:()=>{ const v=inp.value.trim(); if(!v) return; gemStier([...kilder.map(x=>x.sti), v]); }},"Tilføj")),
+            el("div",{class:"muted",style:{marginTop:"8px"}},"Spring disse mapper over (adskil med komma):"), el("div",{class:"felt"},udl,
+              el("button",{class:"btn lille",type:"button",onclick:()=>gemStier(kilder.map(x=>x.sti), udl.value.split(",").map(x=>x.trim()).filter(Boolean))},"Gem")));
+          if(!st.stiFindes || (st.kilder||[]).length<2){
+            d.append(el("h3",null,"Sådan kobler du en mappe på"), el("ol",{class:"trin"},
               el("li",null,"Har du allerede tilføjet NAS'en til Biograf (som »film«), ligger billederne typisk i ", el("code",null,"/media/film/<mappenavn>"), " – vælg den på listen ovenfor."),
               el("li",null,"Ellers: Indstillinger → System → Lager → ", el("b",null,"Tilføj netværkslager"), ". Anvendelse: Medier · Samba/Windows (CIFS) · Fjerndeling: den deling billederne ligger på."),
-              el("li",null,"Vælg mappen ovenfor og tryk Gem.")));
+              el("li",null,"Vælg mappen ovenfor og tryk Tilføj.")));
           }
           const tj=el("input",{type:"checkbox",checked:st.stednavne!==false,onchange:async e=>{ await api(API+"/indstillinger",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({steder:e.target.checked})}); toast("Gemt"); }});
           d.append(el("h3",null,"📍 Stednavne"), el("label",{class:"tjek"},tj,"Hent stednavne (by og land) til billeder med GPS-position fra OpenStreetMap"),

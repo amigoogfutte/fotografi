@@ -116,6 +116,9 @@ class Fotografi:
             self.indst["hemmelig"] = secrets.token_hex(16)
         if not self.indst.get("sti"):
             self.indst["sti"] = find_billedmappe() or ""
+        # "sti" er den første billedmappe (billederne derfra beholder deres id'er); "stier" er alle mapperne
+        if not isinstance(self.indst.get("stier"), list):
+            self.indst["stier"] = [self.indst["sti"]] if self.indst["sti"] else []
         self.indst.setdefault("udeluk", list(UDELUK_STANDARD))
         self.indst.setdefault("steder", True)
         _skriv_json(self.root / "indstillinger.json", self.indst)
@@ -129,13 +132,46 @@ class Fotografi:
         self.steder = _laes_json(self.root / "steder.json", {})
         self.albums = _laes_json(self.root / "albums.json", [])
 
-    def _id(self, rel: str) -> str:
-        return hashlib.sha1((self.indst["hemmelig"] + "|" + rel).encode("utf-8")).hexdigest()[:16]
+    def _id(self, rod: str, rel: str) -> str:
+        noegle = rel if rod == self.indst.get("sti") else rod + "|" + rel
+        return hashlib.sha1((self.indst["hemmelig"] + "|" + noegle).encode("utf-8")).hexdigest()[:16]
+
+    def rod(self, rec: dict) -> str:
+        return rec.get("q") or self.indst.get("sti") or ""
+
+    def fuld_sti(self, rec: dict) -> str:
+        return os.path.join(self.rod(rec), rec["r"])
+
+    def navne(self) -> dict[str, str]:
+        """Kort navn til hver billedmappe (fx 'Billeder', 'OneDrive'), brugt som øverste mappe i appen."""
+        ud: dict[str, str] = {}
+        brugt: set[str] = set()
+        for st in self.indst.get("stier") or []:
+            n = os.path.basename(st.rstrip("/")) or st
+            base, i = n, 2
+            while n.lower() in brugt:
+                n = f"{base} {i}"
+                i += 1
+            brugt.add(n.lower())
+            ud[st] = n
+        return ud
 
     def gem_indstillinger(self, nye: dict) -> None:
         with self._laas:
-            if "sti" in nye:
-                self.indst["sti"] = str(nye["sti"]).strip().rstrip("/")
+            if "stier" in nye and isinstance(nye["stier"], list):
+                stier = []
+                for x in nye["stier"]:
+                    x = str(x).strip().rstrip("/")
+                    if x and x not in stier:
+                        stier.append(x)
+                self.indst["stier"] = stier[:20]
+                if stier and not self.indst.get("sti"):
+                    self.indst["sti"] = stier[0]
+            elif "sti" in nye:  # gammel app
+                x = str(nye["sti"]).strip().rstrip("/")
+                self.indst["stier"] = [x] if x else []
+                if not self.indst.get("sti") or not self.fotos:
+                    self.indst["sti"] = x
             if "udeluk" in nye and isinstance(nye["udeluk"], list):
                 self.indst["udeluk"] = [str(u).strip() for u in nye["udeluk"] if str(u).strip()]
             if "steder" in nye:
@@ -143,8 +179,13 @@ class Fotografi:
             _skriv_json(self.root / "indstillinger.json", self.indst)
 
     def mapper_i_sti(self) -> dict:
-        sti = self.indst.get("sti") or ""
-        ok = bool(sti) and os.path.isdir(sti)
+        navne = self.navne()
+        antal: dict[str, int] = {}
+        for rec in list(self.fotos.values()):
+            antal[self.rod(rec)] = antal.get(self.rod(rec), 0) + 1
+        kilder = [{"sti": st, "navn": navne[st], "findes": os.path.isdir(st), "antal": antal.get(st, 0)} for st in self.indst.get("stier") or []]
+        sti = kilder[0]["sti"] if kilder else ""
+        ok = any(k["findes"] for k in kilder)
         forslag = []
         for base in ("/media", "/share"):
             try:
@@ -157,7 +198,7 @@ class Fotografi:
                             pass
             except OSError:
                 pass
-        return {"sti": sti, "findes": ok, "forslag": forslag[:100]}
+        return {"sti": sti, "findes": ok, "kilder": kilder, "forslag": forslag[:100]}
 
     def _gem_fotos(self) -> None:
         with self._laas:
@@ -171,40 +212,59 @@ class Fotografi:
     # ---------------------------------------------------------------- scanning
     def _gennemgaa(self) -> list[str]:
         """Find alle filer. Returnerer de id'er der mangler dato/GPS osv."""
-        sti = self.indst.get("sti") or ""
-        if not sti:
+        stier = self.indst.get("stier") or []
+        if not stier:
             raise FileNotFoundError("Der er ikke valgt nogen billedmappe endnu")
-        liste = scanner.gennemgaa(sti, self.indst.get("udeluk") or [])
         heif = scanner.aktiver_heif()
         nye: dict[str, dict] = {}
         mangler: list[tuple[int, str]] = []
-        for rel, (s, m) in liste.items():
-            fid = self._id(rel)
-            g = self.fotos.get(fid)
-            if g and g.get("s") == s and g.get("m") == m and g.get("d") and not (g.get("fejl") and heif and rel.lower().endswith((".heic", ".heif"))):
-                nye[fid] = g
+        utilgaengelige = []
+        for rod in stier:
+            try:
+                liste = scanner.gennemgaa(rod, self.indst.get("udeluk") or [])
+            except FileNotFoundError:
+                # Mappen kan ikke nås lige nu (fx PC'en er slukket) – behold dens billeder til næste gang
+                utilgaengelige.append(rod)
+                for fid, g in self.fotos.items():
+                    if self.rod(g) == rod:
+                        nye[fid] = g
                 continue
-            nye[fid] = {"r": rel, "s": s, "m": m}
-            mangler.append((m, fid))
+            for rel, (s, m) in liste.items():
+                fid = self._id(rod, rel)
+                if fid in nye:
+                    continue
+                g = self.fotos.get(fid)
+                if g and g.get("s") == s and g.get("m") == m and g.get("d") and not (g.get("fejl") and heif and rel.lower().endswith((".heic", ".heif"))):
+                    nye[fid] = g
+                    continue
+                rec = {"r": rel, "s": s, "m": m}
+                if rod != self.indst.get("sti"):
+                    rec["q"] = rod
+                nye[fid] = rec
+                mangler.append((m, fid))
+        if len(utilgaengelige) == len(stier):
+            raise FileNotFoundError("Billedmappen kan ikke findes: " + ", ".join(utilgaengelige))
+        self.status["utilgaengelige"] = utilgaengelige
         with self._laas:
             self.fotos = nye
             self.scannet = int(time.time() * 1000)
             self._aendret()
         self._gem_fotos()
-        _LOGGER.info("Fotografi: fandt %s billeder/videoer i %s (%s nye)", len(nye), sti, len(mangler))
+        _LOGGER.info("Fotografi: fandt %s billeder/videoer i %s (%s nye)", len(nye), ", ".join(stier), len(mangler))
         mangler.sort(reverse=True)  # nyeste først
         return [f for _, f in mangler]
 
     def _laes_meta(self, ids: list[str]) -> None:
-        sti = self.indst["sti"]
         for fid in ids:
             rec = self.fotos.get(fid)
             if not rec:
                 continue
-            meta = scanner.laes_meta(os.path.join(sti, rec["r"]), rec["r"], rec["m"], self.tz)
+            meta = scanner.laes_meta(self.fuld_sti(rec), rec["r"], rec["m"], self.tz)
             if "g" in meta and not scanner.gyldig_gps(meta["g"]):
                 del meta["g"]
             ny = {"r": rec["r"], "s": rec["s"], "m": rec["m"], **meta}
+            if rec.get("q"):
+                ny["q"] = rec["q"]
             with self._laas:
                 if fid in self.fotos:
                     self.fotos[fid] = ny
@@ -304,7 +364,7 @@ class Fotografi:
         maal = self._cache_fil(art, fid)
         if maal.exists():
             return maal
-        kilde = os.path.join(self.indst["sti"], rec["r"])
+        kilde = self.fuld_sti(rec)
         video = rec.get("t") == "v" or scanner.type_af(rec["r"]) == "v"
         try:
             ok = scanner.lav_billede(kilde, str(maal), 300 if art == "mini" else 2048, kort_side=art == "mini", video=video)
@@ -373,10 +433,15 @@ class Fotografi:
         stedliste: dict[str, int] = {}
         steder: list[dict] = []
         fotos = []
+        navne = self.navne()
+        flere = len(navne) > 1
         for fid, r in poster:
             if not r.get("d"):
                 continue
             mappe, _, navn = r["r"].rpartition("/")
+            if flere:  # øverste mappe i appen = billedmappens navn (fx "Billeder" og "OneDrive")
+                top = navne.get(self.rod(r)) or os.path.basename(self.rod(r))
+                mappe = f"{top}/{mappe}" if mappe else top
             mi = mapper.setdefault(mappe, len(mapper))
             ki = kameraer.setdefault(r["k"], len(kameraer)) if r.get("k") else -1
             si = -1
@@ -485,7 +550,7 @@ class StatusView(_View):
         ud = {"version": VERSION, "status": self.foto.status, "ialt": len(fotos),
               "videoer": sum(1 for r in fotos if r.get("t") == "v"), "medGps": sum(1 for r in fotos if r.get("g")),
               "steder": len({(s["by"], s["land"]) for s in self.foto.steder.values()}), "scannet": self.foto.scannet,
-              "sti": mapper["sti"], "stiFindes": mapper["findes"], "udeluk": self.foto.indst.get("udeluk") or [],
+              "sti": mapper["sti"], "stiFindes": mapper["findes"], "kilder": mapper["kilder"], "udeluk": self.foto.indst.get("udeluk") or [],
               "stednavne": self.foto.indst.get("steder", True), "admin": admin, "etag": self.foto.etag(),
               "cache": str(self.foto.cache)}
         if admin:
@@ -503,9 +568,9 @@ class IndstillingerView(_View):
         obj = await _json(request)
         if obj is None:
             return self.json_message("Forkert indhold", 400)
-        gammel = (self.foto.indst.get("sti"), self.foto.indst.get("udeluk"))
+        gammel = (list(self.foto.indst.get("stier") or []), self.foto.indst.get("udeluk"))
         await self.hass.async_add_executor_job(self.foto.gem_indstillinger, obj)
-        if gammel != (self.foto.indst.get("sti"), self.foto.indst.get("udeluk")) or obj.get("steder"):
+        if gammel != (list(self.foto.indst.get("stier") or []), self.foto.indst.get("udeluk")) or obj.get("steder"):
             self.hass.async_create_background_task(self.foto.opdater(), "fotografi_opdater")
         return self.json({"ok": True})
 
@@ -562,7 +627,7 @@ class FilView(_View):
         rec = self.foto.fotos.get(fid) if ID_RE.match(fid) else None
         if not rec:
             return self.json_message("Findes ikke", 404)
-        sti = os.path.join(self.foto.indst["sti"], rec["r"])
+        sti = self.foto.fuld_sti(rec)
         if not await self.hass.async_add_executor_job(os.path.isfile, sti):
             return self.json_message("Filen findes ikke på NAS'en", 404)
         headers = {"Cache-Control": "private, max-age=3600"}
