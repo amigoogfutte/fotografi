@@ -202,6 +202,12 @@
   .avatar .gflise{ border-radius:50%; }
   .avatar .gflise .gt{ border-radius:0 0 50% 50%; text-align:center; padding:30px 6px 14px; }
   .avatar .gflise .gt b{ font-size:14px; } .avatar .gflise .gt span{ font-size:11px; }
+  #fundlag{ position:absolute; inset:0; z-index:2; pointer-events:none; }
+  #fundlag .ramme{ position:absolute; border:2.5px solid #fff; border-radius:10px; box-shadow:0 0 0 1px rgba(0,0,0,.5), 0 2px 10px rgba(0,0,0,.5); pointer-events:auto; cursor:pointer; background:rgba(255,255,255,.04); }
+  #fundlag .ramme.ukendt{ border-color:var(--acc); border-style:dashed; }
+  #fundlag .ramme b{ position:absolute; left:50%; top:100%; transform:translate(-50%,6px); white-space:nowrap; background:rgba(20,22,28,.9); border-radius:999px; padding:3px 10px; font-size:13px; font-weight:600; }
+  #fundlag .ramme.ukendt b{ background:var(--acc); color:#1a0e08; }
+  #fv.medfund .fvtop, #fv.medfund .fvbund{ opacity:1 !important; pointer-events:auto !important; }
   .laer{ max-width:560px; margin:0 auto; padding:8px 14px 30px; text-align:center; }
   .laer .stort{ width:min(78vw,300px); aspect-ratio:1; border-radius:22px; object-fit:cover; background:var(--panel2); box-shadow:0 8px 26px rgba(0,0,0,.5); }
   .laer .lille{ width:64px; height:64px; border-radius:10px; object-fit:cover; position:relative; top:-30px; left:110px; border:2px solid var(--bg); cursor:pointer; }
@@ -237,7 +243,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.4.1";
+  const VERSION = "1.5.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -837,12 +843,70 @@
       setTimeout(()=>inp.focus(),50);
     });
   }
+  // ---------- 👤 Personer og dyr på ét billede (rammer i fremviseren) ----------
+  async function visFund(f){
+    let j;
+    try{ const r=await api(API+"/fund/"+f.id); j=await r.json(); }catch(e){ toast("Kunne ikke hente personer og dyr"); return; }
+    if(!fv || fv.liste[fv.i]!==f || !fv.fund) return;
+    const fund=j.fund||[];
+    if(!fund.length){ toast(j.analyseret? "Der er ikke fundet ansigter eller dyr på billedet" : "Billedet er ikke gennemgået endnu – prøv igen senere"); return; }
+    const img=$("fv").querySelector(".scene img.hoved");
+    const tegn=()=>{
+      let lag=$("fundlag"); if(lag) lag.remove();
+      if(!fv||!fv.fund||!img.isConnected) return;
+      const rc=img.getBoundingClientRect(); if(!rc.width) return;
+      lag=el("div",{id:"fundlag"});
+      for(const x of fund){
+        const [x1,y1,x2,y2]=x.b;
+        const navn=x.navn || (x.t==="person"? "Hvem?" : (DYRIKON[x.art]||"🐾")+" Hvem?");
+        lag.append(el("div",{class:"ramme"+(x.navn?"":" ukendt"),style:{left:(rc.left+x1*rc.width)+"px",top:(rc.top+y1*rc.height)+"px",width:((x2-x1)*rc.width)+"px",height:((y2-y1)*rc.height)+"px"},
+          onclick:e=>{ e.stopPropagation(); fundDialog(f,x); }}, el("b",null,navn)));
+      }
+      $("fv").append(lag);
+    };
+    if(img.complete && img.naturalWidth) tegn(); else img.addEventListener("load",tegn,{once:true});
+    window.onresize=()=>{ if(fv&&fv.fund) tegn(); };
+  }
+  function fundDialog(f,x){
+    const person=x.t==="person";
+    const navne=Object.entries(bib.grupper||{}).filter(([,y])=>y.navn && ((y.t==="person")===person)).sort((a,b)=>b[1].n-a[1].n);
+    const gem=async(data,tekst)=>{
+      lukDialog();
+      try{
+        const r=await api(API+"/grupper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({handling:"saet",fid:f.id,k:x.k,gem:true,...data})});
+        if(!r.ok) throw new Error();
+        toast(tekst||"Gemt – tak!");
+        sidstBib=0; await hentBib(false);
+        if(fv&&fv.liste[fv.i]===f){ const nf=byId[f.id]; if(nf) fv.liste[fv.i]=nf; tegnFV(); }
+      }catch(e){ toast("Det blev ikke gemt – prøv igen"); }
+    };
+    visDialog(d=>{
+      d.append(el("h2",null, person? "Hvem er det?" : "Hvilket dyr er det?", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")));
+      d.append(el("div",{class:"pers",style:{marginBottom:"12px"}}, el("img",{src:API+"/udsnit/"+f.id+"-"+x.k+".jpg",alt:"",style:{width:"88px",height:"88px",borderRadius:person?"50%":"14px"}}),
+        el("span",{class:"muted"}, x.navn? `Appen tror, det er ${x.navn}.` : (person? "Appen kender ikke personen endnu." : `Appen tror, det er en ${x.art||"dyr"}, men ved ikke hvilken.`))));
+      const inp=el("input",{type:"text",list:"fundnavne",placeholder:person?"Skriv et navn …":"Hvad hedder dyret?",autocomplete:"off"});
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); const v=inp.value.trim(); if(v) gem({navn:v},`Gemt som »${v}«`); } });
+      d.append(el("datalist",{id:"fundnavne"}, navne.map(([,y])=>el("option",{value:y.navn}))),
+        el("div",{class:"felt"}, inp, el("button",{class:"btn primaer lille",type:"button",onclick:()=>{ const v=inp.value.trim(); if(v) gem({navn:v},`Gemt som »${v}«`); }},"Gem")));
+      if(navne.length){
+        const w=el("div",{class:"laer",style:{padding:0,marginTop:"12px"}}); const sv=el("div",{class:"svar",style:{marginTop:0}});
+        for(const [g,y] of navne.slice(0,30)) sv.append(el("button",{type:"button",onclick:()=>gem({til:g},`Gemt som ${y.navn}`)},
+          y.f? el("img",{src:API+"/udsnit/"+y.f+".jpg",alt:""}) : el("span",null,person?"👤":(DYRIKON[y.t]||"🐾")), y.navn, x.g===g? el("kbd",null,"✓"):null));
+        w.append(sv); d.append(w);
+      }
+      d.append(el("div",{class:"felt",style:{marginTop:"14px",flexWrap:"wrap"}},
+        el("button",{class:"btn lille",type:"button",onclick:()=>gem({forkert:true},"Fjernet")}, person? "🚫 Ikke et ansigt" : "🚫 Ikke et dyr"),
+        x.g&&gruppe(x.g)? el("button",{class:"btn lille",type:"button",onclick:()=>{ lukDialog(); lukFV(true); history.replaceState(null,"","#person/"+x.g); route(); }},"Vis alle billeder af gruppen") : null));
+      setTimeout(()=>{ if(!("ontouchstart" in window)) inp.focus(); },50);
+    });
+  }
   function personRaekke(f){
-    if(!f.pg.length) return null;
+    if(f.t===1 || !(status&&status.status&&status.status.aiFundet) && !f.pg.length) return null;
     const v=el("div",{class:"v",style:{display:"flex",flexWrap:"wrap",gap:"6px"}});
     for(const g of f.pg){ const x=gruppe(g); if(!x) continue;
       v.append(el("button",{class:"chip",type:"button",onclick:()=>{ lukFV(true); history.replaceState(null,"","#person/"+g); route(); }},
         (x.t==="person"?"":(DYRIKON[x.t]||"🐾")+" ")+(x.navn||"Hvem?"))); }
+    v.append(el("button",{class:"chip",type:"button",style:{borderStyle:"dashed"},onclick:()=>{ fv.fund=true; fv.info=false; tegnFV(); }}, f.pg.length? "✏️ Ret" : "👤 Hvem er på billedet?"));
     return el("div",{class:"r"}, el("span",{class:"i"},"👤"), v);
   }
 
@@ -1089,11 +1153,14 @@
     b.append(el("div",{class:"fvbund"},
       el("button",{class:"rund",type:"button",title:"Diasshow",onclick:()=>{ if(fv.dias){ fv.dias.pause=!fv.dias.pause; } else fv.dias={interval:indst.dias,t:null}; tegnFV(); }}, fv.dias&&!fv.dias.pause? "⏸":"▶"),
       f.t!==1? el("button",{class:"rund",type:"button",title:"Drej billedet (med uret)",onclick:()=>roter(f)},"↻") : null,
+      f.t!==1? el("button",{class:"rund"+(fv.fund?" on":""),type:"button",title:"Personer og dyr på billedet",onclick:()=>{ fv.fund=!fv.fund; tegnFV(); }},"👤") : null,
       el("button",{class:"rund",type:"button",title:"Læg i album",onclick:()=>vaelgAlbum([f.id])},"➕"),
       el("button",{class:"rund",type:"button",title:"Vis på TV",onclick:()=>tvDialog(fv.liste,fv.i)},"📺"),
       el("button",{class:"rund",type:"button",title:"Hent original",onclick:()=>hentOriginal(f)},"⬇"),
       el("button",{class:"rund",type:"button",title:"Del",onclick:()=>del(f)},"↗")));
     b.classList.toggle("medinfo",!!fv.info);
+    b.classList.toggle("medfund",!!fv.fund);
+    if(fv.fund && f.t!==1) visFund(f);
     if(fv.info) b.append(infoPanel(f));
     // diasshow
     if(fv.dias){ clearTimeout(fv.dias.t); if(!fv.dias.pause && f.t!==1) fv.dias.t=setTimeout(()=>skift(1), fv.dias.interval*1000); }

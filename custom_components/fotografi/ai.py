@@ -434,6 +434,20 @@ class AiStyring:
         pr_foto = {fid: [g for g in gs if g in ud] for fid, gs in pr_foto.items()}
         return ud, {k: v for k, v in pr_foto.items() if v}
 
+    def fund(self, fid: str) -> list[dict]:
+        """Ansigter og dyr fundet på ét billede (til fremviseren)."""
+        a = self.ai.get(fid) or {}
+        ud = []
+        for felt in ("a", "y"):
+            for i, d in enumerate(a.get(felt) or []):
+                if d.get("skjult"):
+                    continue
+                g = d.get("g")
+                x = self.grupper.get(g) or {}
+                ud.append({"k": f"{felt}{i}", "b": d["b"], "g": g, "navn": x.get("navn"), "t": x.get("t") or ("person" if felt == "a" else d.get("art")),
+                           "art": d.get("art"), "fast": bool(d.get("fast"))})
+        return ud
+
     def udsnit_boks(self, fid: str, art: str, i: int) -> list | None:
         a = self.ai.get(fid)
         try:

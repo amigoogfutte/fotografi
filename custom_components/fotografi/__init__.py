@@ -768,6 +768,17 @@ class GrupperView(_View):
         return self.json({"ok": True, "g": res if isinstance(res, str) else obj["g"], "etag": self.foto.etag()})
 
 
+class FundView(_View):
+    url = "/api/fotografi/fund/{fid}"
+    name = "api:fotografi:fund"
+
+    async def get(self, request: web.Request, fid: str) -> web.Response:
+        if not ID_RE.match(fid) or fid not in self.foto.fotos:
+            return self.json_message("Findes ikke", 404)
+        a = self.foto.aistyr.ai.get(fid)
+        return self.json({"fund": self.foto.aistyr.fund(fid), "analyseret": a is not None})
+
+
 class LaerView(_View):
     url = "/api/fotografi/laer"
     name = "api:fotografi:laer"
@@ -916,7 +927,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, foto), StatusView(hass, foto), IndstillingerView(hass, foto), ScanView(hass, foto),
                      BilledeView(hass, foto), OriginalLinkView(hass, foto), FilView(hass, foto), MineView(hass, foto),
-                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
+                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), FundView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(
