@@ -213,7 +213,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.2.0";
+  const VERSION = "1.3.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -255,7 +255,7 @@
   let status=ls.get("fg_status",null), mig=ls.get("fg_mig",null);
   const indst={ skjulSkaerm: ls.get("fg_skjulskaerm",false), dias: ls.get("fg_dias",5), bland: ls.get("fg_bland",false) };
   function indexer(){
-    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13],rot:a[14]||0}));
+    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13],rot:a[14]||0,tg:a[15]||[]}));
     byId={}; for(const f of F) byId[f.id]=f;
     soegIdx=null; trae=null;
   }
@@ -314,6 +314,7 @@
     c.append(chip("❤️ Favoritter","#fav",!filterQ&&n==="fav", fav.size||null));
     c.append(chip("📚 Albums","#albums",!filterQ&&(n==="albums"||n==="album")));
     if(paaDenneDag().length) c.append(chip("🕰️ På denne dag","#dag",!filterQ&&n==="dag"));
+    if(alleSoegeord().length) c.append(chip("🏷️ Søgeord","#soegeord",!filterQ&&rute.navn==="soegeord"));
     if(bib&&bib.kameraer.length) c.append(chip("📷 Kameraer","#kameraer",!filterQ&&(n==="kameraer"||n==="kamera")));
     if(ant.v) c.append(chip("🎞️ Videoer","#type/video",!filterQ&&n==="type"&&rute.arg==="video",ant.v));
     if(ant.p) c.append(chip("🌄 Panoramaer","#type/pano",!filterQ&&n==="type"&&rute.arg==="pano",ant.p));
@@ -661,6 +662,61 @@
     m.append(vaerktoej(bib.kameraer[k]||"Kamera", antalTekst(l), {tilbage:()=>gaaTil("#kameraer"), fotos:l}));
     m.append(gitter(l,"dag"));
   }
+  // ---------- 🏷️ Søgeord ----------
+  function alleSoegeord(){
+    const t={}; for(const f of F) for(const o of f.tg){ const k=o.toLowerCase(); (t[k]=t[k]||{navn:o,fotos:[]}).fotos.push(f); }
+    return Object.values(t).sort((a,b)=>a.navn.localeCompare(b.navn,"da"));
+  }
+  function visSoegeord(m){
+    const alle=alleSoegeord();
+    if(rute.arg){
+      const t=alle.find(x=>x.navn.toLowerCase()===rute.arg.toLowerCase());
+      const l=sorter(t? t.fotos:[]);
+      m.append(vaerktoej("🏷️ "+(t? t.navn : rute.arg), antalTekst(l), {tilbage:()=>gaaTil("#soegeord"), fotos:l}));
+      m.append(l.length? gitter(l,"dag") : el("div",{class:"tom"},"Ingen billeder har det søgeord længere."));
+      return;
+    }
+    m.append(vaerktoej("Søgeord", flertal(alle.length,"søgeord","søgeord")));
+    const g=el("div",{class:"grupper"});
+    for(const t of alle) g.append(gflise(t.navn, flertal(t.fotos.length,"billede","billeder"), forside(t.fotos), ()=>gaaTil("#soegeord/"+enc(t.navn)), "🏷️"));
+    m.append(g);
+    m.append(el("p",{class:"muted",style:{padding:"4px 14px"}},"Giv et billede søgeord under ℹ️ i fremviseren, eller vælg flere billeder og tryk »🏷️«. Søgeordene er fælles for hele familien."));
+    aktuelListe=[];
+  }
+  async function saetSoegeord(ids, tilfoej, fjern){
+    try{
+      const r=await api(API+"/soegeord",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids, tilfoej:tilfoej||[], fjern:fjern||[]})});
+      if(!r.ok){ toast("Kunne ikke gemme søgeordet"); return false; }
+      const j=await r.json();
+      for(const [id,ord] of Object.entries(j.soegeord)){ const x=byId[id]; if(x) x.tg=ord; if(bib){ const a=bib.fotos.find(a=>a[0]===id); if(a) a[15]=ord.length?ord:0; } }
+      if(bib){ bib.etag=j.etag; gemBib(); }
+      soegIdx=null;
+      return true;
+    }catch(e){ toast("Kunne ikke gemme søgeordet"); return false; }
+  }
+  function soegeordFelt(paaEnter){
+    const dl=el("datalist",{id:"soegeordliste"}, alleSoegeord().map(t=>el("option",{value:t.navn})));
+    const inp=el("input",{type:"text",list:"soegeordliste",placeholder:"Skriv et søgeord …",enterkeyhint:"done",autocomplete:"off",
+      onkeydown:e=>{ if(e.key==="Enter"){ e.preventDefault(); const v=inp.value.trim(); if(v) paaEnter(v); } }});
+    return {inp, dl};
+  }
+  function soegeordDialog(ids){
+    if(!ids.length) return;
+    visDialog(d=>{
+      const {inp,dl}=soegeordFelt(async v=>{ if(await saetSoegeord(ids,[v])){ lukDialog(); toast(`»${v}« givet til ${flertal(ids.length,"billede","billeder")}`); afslutValg(); render(false); } });
+      d.append(el("h2",null,`🏷️ Søgeord til ${flertal(ids.length,"billede","billeder")}`, el("button",{class:"x",type:"button",onclick:lukDialog},"✕")), dl,
+        el("div",{class:"felt"}, inp, el("button",{class:"btn primaer lille",type:"button",onclick:()=>inp.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"}))},"Tilføj")));
+      const alle=alleSoegeord();
+      if(alle.length){
+        d.append(el("div",{class:"muted",style:{marginTop:"12px"}},"Eller vælg et du har brugt før:"));
+        const w=el("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px",marginTop:"6px"}});
+        for(const t of alle) w.append(el("button",{class:"chip",type:"button",onclick:()=>{ inp.value=t.navn; inp.dispatchEvent(new KeyboardEvent("keydown",{key:"Enter"})); }},t.navn));
+        d.append(w);
+      }
+      setTimeout(()=>inp.focus(),50);
+    });
+  }
+
   function visType(m){
     const typer={video:["Videoer",f=>f.t===1],skaerm:["Skærmbilleder",f=>f.t===2],pano:["Panoramaer",erPano]};
     const [titel,fn]=typer[rute.arg]||typer.video;
@@ -719,7 +775,7 @@
   let filterQ="";
   function byggSoeg(){
     if(soegIdx) return soegIdx;
-    soegIdx=F.map(f=>{ const s=sted(f); return fold([f.n, mappe(f), s&&s.by, s&&s.omr, s&&s.land, kamera(f), f.d.slice(0,4), MDR[+f.d.slice(5,7)-1], f.t===1?"video":"", f.t===2?"skaermbillede screenshot":""].join(" ")); });
+    soegIdx=F.map(f=>{ const s=sted(f); return fold([f.tg.join(" "), f.n, mappe(f), s&&s.by, s&&s.omr, s&&s.land, kamera(f), f.d.slice(0,4), MDR[+f.d.slice(5,7)-1], f.t===1?"video":"", f.t===2?"skaermbillede screenshot":""].join(" ")); });
     return soegIdx;
   }
   function visSoeg(m){
@@ -749,7 +805,7 @@
     m.append(el("div",{id:"banners"},...banners()));
     if(!F.length && !bib){ m.append(el("div",{class:"tom"},"Henter …")); return; }
     if(filterQ) visSoeg(m);
-    else ({tid:visTid, dag:visDag, steder:visSteder, sted:visSted, kort:visKort, udvalg:visUdvalg, mappe:visMappe, fav:visFav, albums:visAlbums, album:visAlbum, kameraer:visKameraer, kamera:visKamera, type:visType}[rute.navn]||visTid)(m);
+    else ({tid:visTid, dag:visDag, steder:visSteder, sted:visSted, kort:visKort, udvalg:visUdvalg, mappe:visMappe, fav:visFav, albums:visAlbums, album:visAlbum, kameraer:visKameraer, kamera:visKamera, type:visType, soegeord:visSoegeord}[rute.navn]||visTid)(m);
     aktivNoegle=noegle;
     window.scrollTo(0,y); requestAnimationFrame(()=>{ window.scrollTo(0,y); renderTid=Date.now(); });
   }
@@ -769,6 +825,7 @@
       el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>{ const alle=ids.every(i=>fav.has(i)); saetFav(ids,!alle); afslutValg(); }},"♥"),
       alb? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ await albumKald({id:alb.id, fjern:ids}); toast("Fjernet fra albummet"); afslutValg(); render(false); }},"Fjern fra album")
          : el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>vaelgAlbum(ids)},"➕ Album"),
+      el("button",{class:"btn lille",type:"button",disabled:!ids.length,title:"Giv søgeord",onclick:()=>soegeordDialog(ids)},"🏷️"),
       el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>tvDialog(ids.map(i=>byId[i]).filter(Boolean),0)},"📺"),
       el("button",{class:"btn lille",type:"button",onclick:afslutValg},"Færdig"));
   }
@@ -857,6 +914,17 @@
     if(fv.dias){ clearTimeout(fv.dias.t); if(!fv.dias.pause && f.t!==1) fv.dias.t=setTimeout(()=>skift(1), fv.dias.interval*1000); }
     rolig();
   }
+  function soegeordRaekke(f){
+    const v=el("div",{class:"v"});
+    const chips=el("div",{style:{display:"flex",flexWrap:"wrap",gap:"6px",alignItems:"center"}});
+    for(const o of f.tg) chips.append(el("span",{class:"chip",style:{padding:"3px 4px 3px 10px",cursor:"default"}},
+      el("span",{style:{cursor:"pointer"},onclick:()=>{ lukFV(true); history.replaceState(null,"","#soegeord/"+enc(o)); route(); }},o),
+      el("button",{type:"button",title:"Fjern",style:{background:"none",border:0,color:"var(--muted)",cursor:"pointer",padding:"0 4px"},onclick:async()=>{ if(await saetSoegeord([f.id],[],[o])) tegnFV(); }},"✕")));
+    const {inp,dl}=soegeordFelt(async val=>{ if(await saetSoegeord([f.id],[val])){ tegnFV(); setTimeout(()=>{ const i=$("fv").querySelector(".info input[list]"); if(i) i.focus(); },50); } });
+    inp.style.flex="1"; inp.style.minWidth="140px";
+    v.append(chips, el("div",{class:"felt",style:{marginTop:f.tg.length?"6px":"0"}}, dl, inp));
+    return el("div",{class:"r"}, el("span",{class:"i"},"🏷️"), v);
+  }
   function infoPanel(f){
     const s=sted(f), mp=mappe(f);
     const r=(ik,v,u)=>el("div",{class:"r"},el("span",{class:"i"},ik),el("div",{class:"v"},v,u?el("small",null,u):null));
@@ -864,6 +932,7 @@
       el("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"4px"}}, el("b",null,"Oplysninger"), el("button",{class:"x",style:{background:"none",border:0,color:"var(--muted)",fontSize:"20px",cursor:"pointer"},type:"button",onclick:()=>{ fv.info=false; tegnFV(); }},"✕")),
       r("📅", fmtDag(f.d)+" kl. "+fmtTid(f.d), f.dk==="n"? "Dato taget fra filnavnet" : f.dk==="f"? "Ingen dato i billedet – det er filens dato" : null),
       s? r("📍", s.by, [s.omr,s.land].filter(Boolean).join(", ")) : (f.la!=null? r("📍", f.la.toFixed(4)+", "+f.lo.toFixed(4), "Stednavnet er ikke hentet endnu") : r("📍","Intet sted","Billedet har ingen GPS-position")),
+      soegeordRaekke(f),
       kamera(f)? r("📷", kamera(f)) : null,
       r(f.t===1?"🎞️":"🖼️", f.w&&f.h? `${f.w} × ${f.h}`+(f.t!==1? ` · ${(f.w*f.h/1e6).toFixed(1).replace(".",",")} MP`:"") : "—", str(f.z)+(f.t===1&&f.v? " · "+tid(f.v):"")),
       r("📁", el("a",{href:"#mappe/"+enc(mp),onclick:e=>{ e.preventDefault(); lukFV(true); history.replaceState(null,"","#mappe/"+enc(mp)); route(); }}, mp||"(billedmappen)"), f.n));

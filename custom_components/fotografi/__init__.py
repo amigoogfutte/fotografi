@@ -131,6 +131,9 @@ class Fotografi:
             self.scannet = gemt.get("scannet", 0)
         self.steder = _laes_json(self.root / "steder.json", {})
         self.albums = _laes_json(self.root / "albums.json", [])
+        self.soegeord = _laes_json(self.root / "soegeord.json", {})
+        if not isinstance(self.soegeord, dict):
+            self.soegeord = {}
 
     def _id(self, rod: str, rel: str) -> str:
         noegle = rel if rod == self.indst.get("sti") else rod + "|" + rel
@@ -482,7 +485,8 @@ class Fotografi:
             rot = r.get("rot") or 0
             w, h = (r.get("h") or 0, r.get("w") or 0) if rot in (90, 270) else (r.get("w") or 0, r.get("h") or 0)
             fotos.append([fid, mi, navn, r["d"], w, h, si, ki, typ, r.get("v") or 0,
-                          g[0] if g else None, g[1] if g else None, r.get("s") or 0, r.get("dk") or "f", rot])
+                          g[0] if g else None, g[1] if g else None, r.get("s") or 0, r.get("dk") or "f", rot,
+                          self.soegeord.get(fid) or 0])
         fotos.sort(key=lambda x: x[3], reverse=True)
         data = json.dumps({"etag": tag, "fotos": fotos, "mapper": list(mapper), "kameraer": list(kameraer), "steder": steder,
                            "scannet": self.scannet}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
@@ -507,6 +511,29 @@ class Fotografi:
             d["favoritter"] = fav
             _skriv_json(self._bruger_fil(uid), d)
             return {"favoritter": fav}
+
+    def saet_soegeord(self, ids: list, tilfoej: list, fjern: list) -> dict:
+        """Søgeord på billeder – fælles for alle i familien. Returnerer de valgte billeders søgeord."""
+        rens = lambda x: " ".join(str(x).split())[:40]  # noqa: E731
+        nye = [rens(x) for x in tilfoej if rens(x)]
+        fj = {rens(x).lower() for x in fjern}
+        ud = {}
+        with self._laas:
+            for fid in ids:
+                if not isinstance(fid, str) or fid not in self.fotos:
+                    continue
+                ord_ = [o for o in self.soegeord.get(fid) or [] if o.lower() not in fj]
+                for o in nye:
+                    if o.lower() not in {x.lower() for x in ord_} and len(ord_) < 30:
+                        ord_.append(o)
+                if ord_:
+                    self.soegeord[fid] = ord_
+                else:
+                    self.soegeord.pop(fid, None)
+                ud[fid] = ord_
+            self._aendret()
+            _skriv_json(self.root / "soegeord.json", self.soegeord)
+        return ud
 
     def ret_album(self, aid: str | None, navn: str | None, tilfoej: list, fjern: list, slet: bool, af: str) -> dict | None:
         with self._laas:
@@ -704,6 +731,21 @@ class AlbumsView(_View):
         return self.json({"album": a, "albums": self.foto.albums})
 
 
+class SoegeordView(_View):
+    url = "/api/fotografi/soegeord"
+    name = "api:fotografi:soegeord"
+
+    async def post(self, request: web.Request) -> web.Response:
+        obj = await _json(request)
+        if obj is None:
+            return self.json_message("Forkert indhold", 400)
+        ids, t, f = obj.get("ids"), obj.get("tilfoej") or [], obj.get("fjern") or []
+        if not isinstance(ids, list) or not isinstance(t, list) or not isinstance(f, list) or len(ids) > 20000 or len(t) > 30 or len(f) > 30:
+            return self.json_message("Forkert indhold", 400)
+        ud = await self.hass.async_add_executor_job(self.foto.saet_soegeord, ids, t, f)
+        return self.json({"soegeord": ud, "etag": self.foto.etag()})
+
+
 class RoterView(_View):
     url = "/api/fotografi/roter"
     name = "api:fotografi:roter"
@@ -752,7 +794,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, foto), StatusView(hass, foto), IndstillingerView(hass, foto), ScanView(hass, foto),
                      BilledeView(hass, foto), OriginalLinkView(hass, foto), FilView(hass, foto), MineView(hass, foto),
-                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
+                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(
