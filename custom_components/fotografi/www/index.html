@@ -159,9 +159,19 @@
   @media (min-width:700px){ .dialog{ align-items:center; } }
   .dboks{ background:var(--panel); width:100%; max-width:620px; max-height:92vh; overflow-y:auto; border-radius:18px 18px 0 0; padding:18px 18px calc(18px + var(--bund)); }
   @media (min-width:700px){ .dboks{ border-radius:18px; } }
-  .dboks h2{ margin:0 0 12px; font-size:19px; display:flex; justify-content:space-between; align-items:center; }
+  .dboks h2{ margin:-18px -18px 12px; padding:16px 18px 10px; font-size:19px; display:flex; justify-content:space-between; align-items:center; gap:10px;
+             position:sticky; top:-18px; z-index:2; background:var(--panel); border-radius:18px 18px 0 0; }
+  .dboks{ overflow-x:hidden; }
+  .dboks *{ max-width:100%; }
+  .dboks > h2{ max-width:none; width:calc(100% + 36px); }
+  .dboks code{ overflow-wrap:anywhere; white-space:normal; }
+  .dboks .x{ font-size:26px; width:44px; height:44px; flex:none; border-radius:50%; background:var(--panel2) !important; color:var(--txt) !important; }
+  .felt > *{ min-width:0; }
+  select{ max-width:100%; text-overflow:ellipsis; }
+  /* iPhone zoomer ind på tekstfelter med skrift under 16 px – derfor 16 px på telefoner */
+  @media (hover:none){ input, select, textarea{ font-size:16px !important; } }
   .dboks h3{ font-size:15px; margin:18px 0 6px; }
-  .dboks .x{ background:none; border:0; font-size:22px; cursor:pointer; color:var(--muted); }
+  .dboks .x{ border:0; cursor:pointer; }
   .felt{ display:flex; gap:8px; margin:6px 0; align-items:center; }
   .felt input[type=text], .felt select{ flex:1; min-width:0; }
   .btn{ border:1px solid var(--line); background:var(--panel2); border-radius:12px; padding:10px 15px; cursor:pointer; font-weight:600; }
@@ -227,7 +237,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.4.0";
+  const VERSION = "1.4.1";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -1248,6 +1258,7 @@
         d.append(el("div",{class:"felt"}, el("span",{class:"muted"},"Diasshow – sekunder pr. billede:"), el("select",{style:{flex:"0 0 auto"},onchange:e=>{ indst.dias=+e.target.value; ls.set("fg_dias",indst.dias); }}, [3,5,8,12,20,30].map(n=>el("option",{value:n,selected:indst.dias===n},n)))));
         d.append(el("div",{class:"felt",style:{marginTop:"16px",flexWrap:"wrap"}},
           el("button",{class:"btn lille",type:"button",onclick:async()=>{ await api(API+"/scan",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}); toast("Gennemgår NAS'en …"); setTimeout(opdater,1500); }},"🔄 Scan NAS'en igen")));
+        d.append(el("button",{class:"btn",type:"button",style:{width:"100%",marginTop:"16px"},onclick:lukDialog},"Luk"));
         d.append(el("p",{class:"muted",style:{marginTop:"16px"}}, `Fotografi ${VERSION}`+(mig? ` · logget ind som ${mig.navn}`:"")+(st.cache? ` · miniaturer i ${st.cache}`:"")));
       };
       tegn();
