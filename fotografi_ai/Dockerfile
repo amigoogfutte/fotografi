@@ -1,5 +1,5 @@
-ARG BUILD_FROM=python:3.12-slim-bookworm
-FROM ${BUILD_FROM}
+# Debian (ikke Home Assistants Alpine-base), fordi onnxruntime kun findes til glibc
+FROM docker.io/library/python:3.12-slim-bookworm
 
 ENV PIP_NO_CACHE_DIR=1 PYTHONUNBUFFERED=1 MODELLER=/modeller
 

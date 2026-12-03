@@ -1,5 +1,5 @@
 name: Fotografi AI
-version: "1.0.0"
+version: "1.0.1"
 slug: fotografi_ai
 description: Finder ansigter og dyr i billederne til Fotografi-appen. Kører kun lokalt – billederne forlader aldrig huset.
 url: https://github.com/amigoogfutte/fotografi
