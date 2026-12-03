@@ -4,7 +4,7 @@ DOMAIN = "fotografi"
 APP_URL = "/fotografi-app"
 PANEL_URL_PATH = "fotografi"
 STORAGE_DIR = "fotografi"
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 
 # Mapper på NAS'en som typisk indeholder billeder (der ledes i /media/<lager>/<navn>)
 BILLED_MAPPENAVNE = ["billeder", "fotos", "foto", "fotografier", "photos", "photo", "pictures", "billede", "mobilbilleder", "camera uploads"]

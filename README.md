@@ -25,6 +25,18 @@ Billeder og videoer fra NAS'en i en app til telefon og PC, kørt over Home Assis
 - iPhone-billeder (HEIC) understøttes. Den nødvendige pakke (pillow-heif) installeres automatisk første gang.
 - Billederne på NAS'en bliver aldrig ændret eller slettet.
 
+## 👤 Personer og dyr
+
+Tilføjelsen **Fotografi AI** finder ansigter og dyr (hund, kat, hest, fugl, får, ko) i billederne. Den kører kun lokalt på Home Assistant, så billederne forlader aldrig huset.
+
+- Ens ansigter og ens dyr bliver samlet i grupper. Giv en gruppe et navn, så kan du søge på navnet.
+- **🎓 Lær at kende** viser op til 200 ukendte ansigter eller dyr ét ad gangen. Du svarer med et navn, »Kender ikke« eller »Ikke et dyr«, og bagefter placerer appen selv resten.
+- Har appen taget fejl, så vælg billederne og tryk »Ikke …«.
+
+Installation: Indstillinger → Tilføjelser → Butik → ⋮ → Repositories → tilføj `https://github.com/amigoogfutte/fotografi` → installer **Fotografi AI** og start den. Første gennemgang tager tid på en lille maskine, men den kører i baggrunden.
+
+Modeller: InsightFace buffalo_s (ansigter, kun til ikke-kommerciel brug) og YOLOX-S (dyr, Apache-2.0). De hentes, når tilføjelsen bygges.
+
 ## Installation
 
 1. NAS'en skal være tilføjet i Home Assistant: **Indstillinger → System → Lager → Tilføj netværkslager** (Medier, Samba/CIFS). Er den allerede tilføjet til Biograf som `film`, kan den samme bruges. Billederne ligger så fx i `/media/film/Billeder`.

@@ -189,6 +189,20 @@
   #tvbar button{ background:var(--panel2); border:1px solid var(--line); border-radius:10px; width:38px; height:38px; cursor:pointer; flex:none; }
   body.vaelger #tvbar{ display:none; }
 
+  .avatar .gflise{ border-radius:50%; }
+  .avatar .gflise .gt{ border-radius:0 0 50% 50%; text-align:center; padding:30px 6px 14px; }
+  .avatar .gflise .gt b{ font-size:14px; } .avatar .gflise .gt span{ font-size:11px; }
+  .laer{ max-width:560px; margin:0 auto; padding:8px 14px 30px; text-align:center; }
+  .laer .stort{ width:min(78vw,300px); aspect-ratio:1; border-radius:22px; object-fit:cover; background:var(--panel2); box-shadow:0 8px 26px rgba(0,0,0,.5); }
+  .laer .lille{ width:64px; height:64px; border-radius:10px; object-fit:cover; position:relative; top:-30px; left:110px; border:2px solid var(--bg); cursor:pointer; }
+  .laer .svar{ display:grid; grid-template-columns:repeat(auto-fill,minmax(130px,1fr)); gap:8px; margin-top:-14px; text-align:left; }
+  .laer .svar button{ display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:14px; border:1px solid var(--line); background:var(--panel); cursor:pointer; font-size:15px; min-height:52px; }
+  .laer .svar button img{ width:36px; height:36px; border-radius:50%; object-fit:cover; flex:none; }
+  .laer .svar button:active{ background:var(--acc); color:#1a0e08; }
+  .laer .svar .ny{ border-style:dashed; color:var(--acc2); }
+  .laer .svar kbd{ margin-left:auto; font-size:11px; color:var(--muted); }
+  .pers{ display:flex; gap:8px; align-items:center; }
+  .pers img{ width:56px; height:56px; border-radius:50%; object-fit:cover; flex:none; }
   #toast{ position:fixed; left:50%; bottom:calc(24px + var(--bund)); transform:translateX(-50%); background:#2a2f3d; padding:10px 16px; border-radius:12px; z-index:90; box-shadow:0 6px 20px rgba(0,0,0,.5); font-size:14px; max-width:90vw; transition:opacity .25s; }
 </style>
 </head>
@@ -213,7 +227,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.3.0";
+  const VERSION = "1.4.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -255,7 +269,7 @@
   let status=ls.get("fg_status",null), mig=ls.get("fg_mig",null);
   const indst={ skjulSkaerm: ls.get("fg_skjulskaerm",false), dias: ls.get("fg_dias",5), bland: ls.get("fg_bland",false) };
   function indexer(){
-    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13],rot:a[14]||0,tg:a[15]||[]}));
+    F=(bib&&bib.fotos||[]).map(a=>({id:a[0],m:a[1],n:a[2],d:a[3],w:a[4],h:a[5],s:a[6],k:a[7],t:a[8],v:a[9],la:a[10],lo:a[11],z:a[12],dk:a[13],rot:a[14]||0,tg:a[15]||[],pg:a[16]||[]}));
     byId={}; for(const f of F) byId[f.id]=f;
     soegIdx=null; trae=null;
   }
@@ -314,6 +328,7 @@
     c.append(chip("❤️ Favoritter","#fav",!filterQ&&n==="fav", fav.size||null));
     c.append(chip("📚 Albums","#albums",!filterQ&&(n==="albums"||n==="album")));
     if(paaDenneDag().length) c.append(chip("🕰️ På denne dag","#dag",!filterQ&&n==="dag"));
+    if(bib&&bib.grupper&&Object.keys(bib.grupper).length) c.append(chip("👤 Personer og dyr","#personer",!filterQ&&(rute.navn==="personer"||rute.navn==="person")));
     if(alleSoegeord().length) c.append(chip("🏷️ Søgeord","#soegeord",!filterQ&&rute.navn==="soegeord"));
     if(bib&&bib.kameraer.length) c.append(chip("📷 Kameraer","#kameraer",!filterQ&&(n==="kameraer"||n==="kamera")));
     if(ant.v) c.append(chip("🎞️ Videoer","#type/video",!filterQ&&n==="type"&&rute.arg==="video",ant.v));
@@ -662,6 +677,165 @@
     m.append(vaerktoej(bib.kameraer[k]||"Kamera", antalTekst(l), {tilbage:()=>gaaTil("#kameraer"), fotos:l}));
     m.append(gitter(l,"dag"));
   }
+  // ---------- 👤 Personer og dyr ----------
+  const DYRIKON={hund:"🐕",kat:"🐈",hest:"🐎",fugl:"🐦","får":"🐑",ko:"🐄"};
+  const gruppe = g => bib&&bib.grupper&&bib.grupper[g];
+  const gNavn = (g, ukendt="Ukendt") => { const x=gruppe(g); if(!x) return ukendt; return x.navn || (x.t==="person"? ukendt : (ukendt? "Ukendt "+x.t : "")); };
+  const udsnit = x => x&&x.f? API+"/udsnit/"+x.f+".jpg" : null;
+  function pflise(g, x){
+    const t=el("div",{class:"gflise",onclick:()=>gaaTil("#person/"+g)});
+    const u=udsnit(x); if(u){ const im=el("img",{src:u,loading:"lazy",alt:""}); im.onerror=()=>im.remove(); t.append(im); } else t.append(el("div",{class:"ikon"}, x.t==="person"?"👤":(DYRIKON[x.t]||"🐾")));
+    t.append(el("div",{class:"gt"}, el("b",null, x.navn || (x.t==="person"?"Hvem?":(DYRIKON[x.t]||"🐾")+" Hvem?")), el("span",null, flertal(x.n,"billede","billeder"))));
+    return t;
+  }
+  function visPersoner(m){
+    const G=Object.entries(bib.grupper||{});
+    const vis=rute.arg==="skjulte";
+    const st=(status&&status.status)||{};
+    m.append(vaerktoej(vis? "Skjulte" : "Personer og dyr", vis? null : flertal(G.filter(([,x])=>x.navn).length,"med navn","med navn"), vis? {tilbage:()=>gaaTil("#personer")} : {}));
+    if(st.ai && st.aiIalt) m.append(el("div",{class:"banner"}, el("h3",null,`👤 Leder efter ansigter og dyr … ${tal(st.aiFaerdig)} af ${tal(st.aiIalt)}`), el("div",{class:"progress"},el("i",{style:{width:(st.aiFaerdig/st.aiIalt*100)+"%"}})), el("p",null,"Grupperne bliver bedre, efterhånden som flere billeder er gennemgået.")));
+    const afsnit=(titel, liste, maks)=>{
+      if(!liste.length) return;
+      m.append(el("div",{class:"afsnit"}, titel, el("span",{class:"muted"},tal(liste.length))));
+      const g=el("div",{class:"grupper smal avatar"});
+      const vis1=liste.slice(0,maks||9999);
+      for(const [id,x] of vis1) g.append(pflise(id,x));
+      m.append(g);
+      if(maks && liste.length>maks){ const k=el("button",{class:"btn lille",type:"button",style:{margin:"0 12px 10px"},onclick:()=>{ for(const [id,x] of liste.slice(maks)) g.append(pflise(id,x)); k.remove(); }},`Vis ${tal(liste.length-maks)} mere`); m.append(k); }
+    };
+    const sorter_=l=>l.sort((a,b)=>b[1].n-a[1].n);
+    if(vis){ afsnit("Skjulte", sorter_(G.filter(([,x])=>x.skjult))); aktuelListe=[]; return; }
+    const synl=G.filter(([,x])=>!x.skjult);
+    const ukP=synl.filter(([,x])=>x.t==="person"&&!x.navn).length, ukD=synl.filter(([,x])=>x.t!=="person"&&!x.navn).length;
+    if(ukP||ukD) m.append(el("div",{class:"felt",style:{padding:"4px 12px",flexWrap:"wrap"}},
+      ukD? el("button",{class:"btn primaer lille",type:"button",onclick:()=>{ laer=null; gaaTil("#laer/dyr"); }},"🎓 Lær dyrene at kende") : null,
+      ukP? el("button",{class:"btn lille",type:"button",onclick:()=>{ laer=null; gaaTil("#laer/person"); }},"🎓 Lær personerne at kende") : null));
+    afsnit("Personer", sorter_(synl.filter(([,x])=>x.t==="person"&&x.navn)));
+    afsnit("Dyr", sorter_(synl.filter(([,x])=>x.t!=="person"&&x.navn)));
+    afsnit("Hvem er det?", sorter_(synl.filter(([,x])=>x.t==="person"&&!x.navn)), 24);
+    afsnit("Hvilket dyr er det?", sorter_(synl.filter(([,x])=>x.t!=="person"&&!x.navn)), 24);
+    if(!G.length) m.append(el("div",{class:"tom"}, st.aiFundet? "Der er ikke fundet nogen ansigter eller dyr endnu." : "Installer tilføjelsen »Fotografi AI« i Home Assistant, så finder appen ansigter og dyr i billederne."));
+    const sk=G.filter(([,x])=>x.skjult).length;
+    m.append(el("p",{class:"muted",style:{padding:"6px 14px 20px"}}, "Tryk på en gruppe og giv den et navn – så kan du søge efter navnet. Grupper du ikke kender, kan du skjule.", sk? [" ", el("a",{href:"#personer/skjulte"},`Vis ${tal(sk)} skjulte`)]:null));
+    aktuelListe=[];
+  }
+  // ---------- 🎓 Lær at kende ----------
+  let laer=null; // {slags, liste, i, besvaret}
+  async function visLaer(m){
+    const slags = rute.arg==="person"? "person" : "dyr";
+    const ord_ = slags==="person"? {flertal:"personerne", hvem:"Hvem er det?", forkert:"🚫 Ikke et ansigt"} : {flertal:"dyrene", hvem:"Hvilket dyr er det?", forkert:"🚫 Ikke et dyr"};
+    m.append(vaerktoej("🎓 Lær "+ord_.flertal+" at kende", null, {tilbage:()=>afslutLaer()}));
+    const boks=el("div",{class:"laer"}, el("div",{class:"tom"},"Henter …"));
+    m.append(boks);
+    aktuelListe=[];
+    if(!laer || laer.slags!==slags){
+      try{ const r=await api(API+"/laer?slags="+(slags==="person"?"person":"dyr")); laer={slags, liste:(await r.json()).liste, i:0, besvaret:0}; }
+      catch(e){ boks.innerHTML=""; boks.append(el("div",{class:"tom"},"Kunne ikke hente billederne.")); return; }
+    }
+    tegnLaer(boks, ord_);
+  }
+  function laerNavne(){
+    const person = laer.slags==="person";
+    return Object.entries(bib.grupper||{}).filter(([,x])=>x.navn && ((x.t==="person")===person)).sort((a,b)=>b[1].n-a[1].n);
+  }
+  function tegnLaer(boks, ord_){
+    boks.innerHTML="";
+    if(!laer.liste.length){ boks.append(el("div",{class:"tom"}, laer.slags==="person"? "Der er ingen ukendte ansigter lige nu." : "Der er ingen ukendte dyr lige nu – eller billederne er ikke gennemgået endnu."), el("button",{class:"btn primaer",type:"button",onclick:()=>afslutLaer()},"Færdig")); return; }
+    if(laer.i>=laer.liste.length){ afslutLaer(); return; }
+    const x=laer.liste[laer.i], f=byId[x.fid];
+    boks.append(el("div",{class:"muted"}, `${laer.i+1} af ${laer.liste.length}`), el("div",{class:"progress",style:{margin:"6px 0 14px"}}, el("i",{style:{width:(laer.i/laer.liste.length*100)+"%"}})));
+    boks.append(el("img",{class:"stort",src:API+"/udsnit/"+x.fid+"-"+x.k+".jpg",alt:""}));
+    if(f) boks.append(el("img",{class:"lille",src:mini(x.fid),alt:"",title:"Se hele billedet",onclick:()=>aabnFV([f],0)}));
+    boks.append(el("h2",{style:{margin:"-18px 0 14px",fontSize:"19px"}}, ord_.hvem, x.art&&laer.slags!=="person"? el("span",{class:"muted",style:{fontSize:"14px",fontWeight:400}}," (ligner en "+x.art+")") : null));
+    const svar=el("div",{class:"svar"});
+    const svarKald=async(data, tekst)=>{
+      svar.querySelectorAll("button").forEach(b=>b.disabled=true);
+      try{
+        const r=await api(API+"/grupper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({handling:"saet",fid:x.fid,k:x.k,gem:laer.besvaret%10===9,...data})});
+        if(!r.ok) throw new Error();
+        const j=await r.json();
+        if(data.navn && j.g && bib.grupper && !bib.grupper[j.g]) bib.grupper[j.g]={t:laer.slags==="person"?"person":(x.art||"hund"),navn:data.navn,n:1,f:x.fid+"-"+x.k};
+        else if(j.g && bib.grupper[j.g]){ bib.grupper[j.g].n++; if(!bib.grupper[j.g].f) bib.grupper[j.g].f=x.fid+"-"+x.k; }
+      }catch(e){ toast("Det blev ikke gemt – prøv igen"); svar.querySelectorAll("button").forEach(b=>b.disabled=false); return; }
+      laer.besvaret++; laer.i++;
+      if(tekst) toast(tekst);
+      tegnLaer(boks, ord_);
+    };
+    const navne=laerNavne();
+    navne.slice(0,24).forEach(([g,y],nr)=>svar.append(el("button",{type:"button",onclick:()=>svarKald({til:g})},
+      y.f? el("img",{src:API+"/udsnit/"+y.f+".jpg",alt:""}) : el("span",null, y.t==="person"?"👤":(DYRIKON[y.t]||"🐾")), y.navn, nr<9? el("kbd",null,String(nr+1)):null)));
+    svar.append(el("button",{class:"ny",type:"button",onclick:()=>{
+      const n=prompt(laer.slags==="person"? "Hvem er det? Skriv navnet:" : "Hvad hedder dyret?",""); if(n&&n.trim()) svarKald({navn:n.trim()}, `Gemt som »${n.trim()}«`); }},"＋ Nyt navn …"));
+    svar.append(el("button",{type:"button",onclick:()=>svarKald({ukendt:true})},"🤷 Kender ikke",el("kbd",null,"0")));
+    svar.append(el("button",{type:"button",onclick:()=>svarKald({forkert:true})},ord_.forkert));
+    svar.append(el("button",{type:"button",onclick:()=>{ laer.i++; tegnLaer(boks, ord_); }},"⏭ Spring over"));
+    boks.append(svar);
+    boks.append(el("button",{class:"btn",type:"button",style:{marginTop:"18px"},onclick:()=>afslutLaer()},`Færdig (${tal(laer.besvaret)} svar)`));
+    const nx=laer.liste[laer.i+1]; if(nx){ const p=new Image(); p.src=API+"/udsnit/"+nx.fid+"-"+nx.k+".jpg"; }
+    laerTaster=e=>{ if(fv||e.target.matches("input,select,textarea")) return; const n=+e.key; if(e.key==="0") svarKald({ukendt:true}); else if(n>=1&&n<=9&&navne[n-1]) svarKald({til:navne[n-1][0]}); };
+  }
+  let laerTaster=null;
+  document.addEventListener("keydown",e=>{ if(rute.navn==="laer" && laerTaster) laerTaster(e); });
+  async function afslutLaer(){
+    const havde=laer && laer.besvaret;
+    laer=null; laerTaster=null;
+    gaaTil("#personer");
+    if(havde){
+      toast("Gemmer og placerer resten af billederne …");
+      const j=await grpKald({handling:"omplacer"});
+      render(false);
+      if(j) toast(j.flyttet? `Tak! ${tal(j.flyttet)} billeder mere blev placeret automatisk` : "Tak – dine svar er gemt");
+    }
+  }
+  function visPerson(m){
+    const g=rute.arg, x=gruppe(g);
+    if(!x){ m.append(el("div",{class:"tom"},"Gruppen findes ikke længere (måske er den flettet med en anden).")); return; }
+    const l=sorter(F.filter(f=>f.pg.includes(g)));
+    const titel=x.navn || (x.t==="person"? "Hvem er det?" : (DYRIKON[x.t]||"🐾")+" Hvilket dyr er det?");
+    m.append(vaerktoej(titel, (x.t!=="person"? x.t+" · ":"")+antalTekst(l), {tilbage:()=>gaaTil("#personer"), fotos:l,
+      ekstra:[el("button",{class:"lilleknap",type:"button",onclick:()=>navnDialog(g)}, x.navn?"✏️ Ret navn":"✏️ Giv navn"),
+              el("button",{class:"lilleknap",type:"button",onclick:()=>grpKald({handling:x.skjult?"vis":"skjul",g}).then(ok=>{ if(ok){ toast(x.skjult?"Vises igen":"Skjult"); gaaTil("#personer"); } })}, x.skjult?"👁 Vis":"🙈 Skjul")]}));
+    const u=udsnit(x);
+    if(u) m.append(el("div",{class:"pers",style:{padding:"0 12px 6px"}}, el("img",{src:u,alt:""}), el("span",{class:"muted"}, x.navn? "Er et billede forkert? Tryk »Vælg«, vælg billederne og tryk »Ikke "+x.navn+"«." : "Kender du "+(x.t==="person"?"personen":"dyret")+"? Tryk »Giv navn«.")));
+    m.append(gitter(l,"dag"));
+  }
+  async function grpKald(data){
+    try{
+      const r=await api(API+"/grupper",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+      if(!r.ok){ let t="Det lykkedes ikke"; try{ t=(await r.json()).message||t; }catch(e){} toast(t); return null; }
+      const j=await r.json();
+      sidstBib=0; await hentBib(false);
+      return j;
+    }catch(e){ toast("Det lykkedes ikke – prøv igen"); return null; }
+  }
+  function navnDialog(g){
+    const x=gruppe(g); if(!x) return;
+    const andre=Object.entries(bib.grupper).filter(([id,y])=>id!==g && y.t===x.t && y.navn).sort((a,b)=>b[1].n-a[1].n);
+    visDialog(d=>{
+      const dl=el("datalist",{id:"navneliste"}, andre.map(([,y])=>el("option",{value:y.navn})));
+      const inp=el("input",{type:"text",list:"navneliste",value:x.navn||"",placeholder:x.t==="person"?"Fx Nanna":"Fx Bobby",autocomplete:"off"});
+      const gem=async()=>{ const v=inp.value.trim(); if(!v && !x.navn) return; lukDialog(); const j=await grpKald({handling:"navngiv",g,navn:v}); if(j){ toast(v? `Gemt som »${v}«` : "Navnet er fjernet"); if(j.g!==g) gaaTil("#person/"+j.g); else render(false); } };
+      inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); gem(); } });
+      d.append(el("h2",null, x.t==="person"? "Hvem er det?" : "Hvilket dyr er det?", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")),
+        udsnit(x)? el("div",{class:"pers",style:{marginBottom:"10px"}}, el("img",{src:udsnit(x),alt:""}), el("span",{class:"muted"},flertal(x.n,"billede","billeder"))) : null,
+        dl, el("div",{class:"felt"}, inp, el("button",{class:"btn primaer lille",type:"button",onclick:gem},"Gem")));
+      if(andre.length){
+        d.append(el("div",{class:"muted",style:{marginTop:"12px"}},"Eller er det en du allerede har navngivet? Så samles de:"));
+        for(const [id,y] of andre.slice(0,30)) d.append(el("div",{class:"valg",onclick:async()=>{ lukDialog(); const j=await grpKald({handling:"flet",g,til:id}); if(j){ toast(`Samlet med ${y.navn}`); gaaTil("#person/"+id); } }},
+          udsnit(y)? el("img",{src:udsnit(y),alt:"",style:{borderRadius:"50%"}}) : el("div",{class:"ph"},"👤"), el("div",{class:"vtxt"}, el("b",null,y.navn), el("div",{class:"muted"},flertal(y.n,"billede","billeder")))));
+      }
+      setTimeout(()=>inp.focus(),50);
+    });
+  }
+  function personRaekke(f){
+    if(!f.pg.length) return null;
+    const v=el("div",{class:"v",style:{display:"flex",flexWrap:"wrap",gap:"6px"}});
+    for(const g of f.pg){ const x=gruppe(g); if(!x) continue;
+      v.append(el("button",{class:"chip",type:"button",onclick:()=>{ lukFV(true); history.replaceState(null,"","#person/"+g); route(); }},
+        (x.t==="person"?"":(DYRIKON[x.t]||"🐾")+" ")+(x.navn||"Hvem?"))); }
+    return el("div",{class:"r"}, el("span",{class:"i"},"👤"), v);
+  }
+
   // ---------- 🏷️ Søgeord ----------
   function alleSoegeord(){
     const t={}; for(const f of F) for(const o of f.tg){ const k=o.toLowerCase(); (t[k]=t[k]||{navn:o,fotos:[]}).fotos.push(f); }
@@ -775,7 +949,7 @@
   let filterQ="";
   function byggSoeg(){
     if(soegIdx) return soegIdx;
-    soegIdx=F.map(f=>{ const s=sted(f); return fold([f.tg.join(" "), f.n, mappe(f), s&&s.by, s&&s.omr, s&&s.land, kamera(f), f.d.slice(0,4), MDR[+f.d.slice(5,7)-1], f.t===1?"video":"", f.t===2?"skaermbillede screenshot":""].join(" ")); });
+    soegIdx=F.map(f=>{ const s=sted(f); return fold([f.tg.join(" "), f.pg.map(g=>gNavn(g,"")).join(" "), f.n, mappe(f), s&&s.by, s&&s.omr, s&&s.land, kamera(f), f.d.slice(0,4), MDR[+f.d.slice(5,7)-1], f.t===1?"video":"", f.t===2?"skaermbillede screenshot":""].join(" ")); });
     return soegIdx;
   }
   function visSoeg(m){
@@ -805,7 +979,7 @@
     m.append(el("div",{id:"banners"},...banners()));
     if(!F.length && !bib){ m.append(el("div",{class:"tom"},"Henter …")); return; }
     if(filterQ) visSoeg(m);
-    else ({tid:visTid, dag:visDag, steder:visSteder, sted:visSted, kort:visKort, udvalg:visUdvalg, mappe:visMappe, fav:visFav, albums:visAlbums, album:visAlbum, kameraer:visKameraer, kamera:visKamera, type:visType, soegeord:visSoegeord}[rute.navn]||visTid)(m);
+    else ({tid:visTid, dag:visDag, steder:visSteder, sted:visSted, kort:visKort, udvalg:visUdvalg, mappe:visMappe, fav:visFav, albums:visAlbums, album:visAlbum, kameraer:visKameraer, kamera:visKamera, type:visType, soegeord:visSoegeord, personer:visPersoner, person:visPerson, laer:visLaer}[rute.navn]||visTid)(m);
     aktivNoegle=noegle;
     window.scrollTo(0,y); requestAnimationFrame(()=>{ window.scrollTo(0,y); renderTid=Date.now(); });
   }
@@ -823,6 +997,7 @@
     b.append(el("span",{class:"vt"}, ids.length? flertal(ids.length,"valgt","valgt") : "Tryk på billeder"),
       el("button",{class:"btn lille",type:"button",onclick:()=>{ aktuelListe.forEach(f=>valgte.add(f.id)); opdaterValg(); }},"Alle"),
       el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>{ const alle=ids.every(i=>fav.has(i)); saetFav(ids,!alle); afslutValg(); }},"♥"),
+      (rute.navn==="person" && gruppe(rute.arg))? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ const g=rute.arg, n=gNavn(g,"denne"); const j=await grpKald({handling:"ikke",g,fotos:ids}); if(j){ toast(`Fjernet fra ${n}`); afslutValg(); render(false); } }},"Ikke "+gNavn(rute.arg,"denne")) :
       alb? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ await albumKald({id:alb.id, fjern:ids}); toast("Fjernet fra albummet"); afslutValg(); render(false); }},"Fjern fra album")
          : el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>vaelgAlbum(ids)},"➕ Album"),
       el("button",{class:"btn lille",type:"button",disabled:!ids.length,title:"Giv søgeord",onclick:()=>soegeordDialog(ids)},"🏷️"),
@@ -932,6 +1107,7 @@
       el("div",{style:{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:"4px"}}, el("b",null,"Oplysninger"), el("button",{class:"x",style:{background:"none",border:0,color:"var(--muted)",fontSize:"20px",cursor:"pointer"},type:"button",onclick:()=>{ fv.info=false; tegnFV(); }},"✕")),
       r("📅", fmtDag(f.d)+" kl. "+fmtTid(f.d), f.dk==="n"? "Dato taget fra filnavnet" : f.dk==="f"? "Ingen dato i billedet – det er filens dato" : null),
       s? r("📍", s.by, [s.omr,s.land].filter(Boolean).join(", ")) : (f.la!=null? r("📍", f.la.toFixed(4)+", "+f.lo.toFixed(4), "Stednavnet er ikke hentet endnu") : r("📍","Intet sted","Billedet har ingen GPS-position")),
+      personRaekke(f),
       soegeordRaekke(f),
       kamera(f)? r("📷", kamera(f)) : null,
       r(f.t===1?"🎞️":"🖼️", f.w&&f.h? `${f.w} × ${f.h}`+(f.t!==1? ` · ${(f.w*f.h/1e6).toFixed(1).replace(".",",")} MP`:"") : "—", str(f.z)+(f.t===1&&f.v? " · "+tid(f.v):"")),
@@ -1029,6 +1205,9 @@
         if(s.meta&&s.metaIalt) d.append(...fremg("📅 Læser dato, sted og kamera:",s.metaFaerdig,s.metaIalt));
         if(s.steder&&s.stederIalt) d.append(...fremg("📍 Henter stednavne:",s.stederFaerdig,s.stederIalt));
         if(s.mini&&s.miniIalt) d.append(...fremg("🖼️ Laver miniaturer:",s.miniFaerdig,s.miniIalt));
+        if(s.ai&&s.aiIalt) d.append(...fremg("👤 Finder ansigter og dyr:",s.aiFaerdig,s.aiIalt));
+        d.append(el("div",{class:"muted",style:{marginTop:"10px"}}, s.aiFundet? "👤 Fotografi AI kører – ansigter og dyr findes lokalt på din Home Assistant." : "👤 Ansigter og dyr: installer tilføjelsen »Fotografi AI« (Indstillinger → Tilføjelser), så finder appen dem selv."));
+        if(s.aiFejl) d.append(el("p",{style:{color:"var(--rod)"}},"⚠️ "+s.aiFejl));
         if(s.fejl) d.append(el("p",{style:{color:"var(--rod)"}},"⚠️ "+s.fejl));
         if(st.ialt && !s.heif) d.append(el("p",{class:"muted"},"ℹ️ iPhone-billeder (HEIC) kan ikke læses endnu – Home Assistant installerer det nødvendige ved næste genstart."));
 

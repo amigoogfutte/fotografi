@@ -32,7 +32,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.event import async_track_time_interval
 from homeassistant.util import dt as dt_util
 
-from . import scanner, steder as steder_mod, tv as tv_mod
+from . import ai as ai_mod, scanner, steder as steder_mod, tv as tv_mod
 from .const import APP_URL, BILLED_MAPPENAVNE, DOMAIN, PANEL_URL_PATH, SCAN_HVER_TIME, STORAGE_DIR, UDELUK_STANDARD, VERSION
 
 _LOGGER = logging.getLogger(__name__)
@@ -134,6 +134,8 @@ class Fotografi:
         self.soegeord = _laes_json(self.root / "soegeord.json", {})
         if not isinstance(self.soegeord, dict):
             self.soegeord = {}
+        self.aistyr = ai_mod.AiStyring(self.hass, self, _laes_json, _skriv_json)
+        self.aistyr.load()
 
     def _id(self, rod: str, rel: str) -> str:
         noegle = rel if rod == self.indst.get("sti") else rod + "|" + rel
@@ -324,6 +326,8 @@ class Fotografi:
                 await self.hass.async_add_executor_job(self._gem_fotos)
                 self.status["meta"] = False
                 self._aendret()
+            # Ansigter og dyr (tilføjelsen 'Fotografi AI') kører side om side med stednavne og miniaturer
+            self.hass.async_create_background_task(self.aistyr.koer(), "fotografi_ai")
             await self._hent_steder()
             await self._lav_miniaturer()
 
@@ -442,8 +446,44 @@ class Fotografi:
                 self._cache_fil(art, fid).unlink()
             except OSError:
                 pass
+        for f in (self.cache / "udsnit" / fid[:2]).glob(f"{fid}-*.jpg") if (self.cache / "udsnit" / fid[:2]).exists() else []:
+            try:
+                f.unlink()
+            except OSError:
+                pass
         self._gem_fotos()
         return rot
+
+    def _lav_udsnit(self, noegle: str) -> Path | None:
+        """Et lille kvadratisk billede af et ansigt/dyr (til Personer og dyr)."""
+        fid, _, rest = noegle.partition("-")
+        try:
+            art, i = rest[0], int(rest[1:])
+        except (IndexError, ValueError):
+            return None
+        boks = self.aistyr.udsnit_boks(fid, art, i)
+        if not boks:
+            return None
+        maal = self.cache / "udsnit" / fid[:2] / f"{noegle}.jpg"
+        if maal.exists():
+            return maal
+        stor = self._lav("stor", fid)
+        if not stor:
+            return None
+        from PIL import Image
+
+        with Image.open(stor) as im:
+            w, h = im.size
+            x1, y1, x2, y2 = boks[0] * w, boks[1] * h, boks[2] * w, boks[3] * h
+            cx, cy = (x1 + x2) / 2, (y1 + y2) / 2
+            side = max(x2 - x1, y2 - y1) * (1.5 if art == "a" else 1.1)
+            side = min(side, w, h)
+            l = min(max(0, cx - side / 2), w - side)
+            t = min(max(0, cy - side / 2), h - side)
+            ud = im.crop((int(l), int(t), int(l + side), int(t + side))).convert("RGB").resize((240, 240), Image.LANCZOS)
+            maal.parent.mkdir(parents=True, exist_ok=True)
+            ud.save(maal, "JPEG", quality=85)
+        return maal
 
     # ---------------------------------------------------------------- til appen
     def etag(self) -> str:
@@ -460,6 +500,7 @@ class Fotografi:
         stedliste: dict[str, int] = {}
         steder: list[dict] = []
         fotos = []
+        grupper, pr_foto = self.aistyr.til_bibliotek()
         navne = self.navne()
         flere = len(navne) > 1
         for fid, r in poster:
@@ -486,10 +527,10 @@ class Fotografi:
             w, h = (r.get("h") or 0, r.get("w") or 0) if rot in (90, 270) else (r.get("w") or 0, r.get("h") or 0)
             fotos.append([fid, mi, navn, r["d"], w, h, si, ki, typ, r.get("v") or 0,
                           g[0] if g else None, g[1] if g else None, r.get("s") or 0, r.get("dk") or "f", rot,
-                          self.soegeord.get(fid) or 0])
+                          self.soegeord.get(fid) or 0, pr_foto.get(fid) or 0])
         fotos.sort(key=lambda x: x[3], reverse=True)
         data = json.dumps({"etag": tag, "fotos": fotos, "mapper": list(mapper), "kameraer": list(kameraer), "steder": steder,
-                           "scannet": self.scannet}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+                           "grupper": grupper, "scannet": self.scannet}, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self._cache_bib = (tag, data)
         return data
 
@@ -600,7 +641,7 @@ class StatusView(_View):
         admin = bool(request["hass_user"].is_admin)
         mapper = await self.hass.async_add_executor_job(self.foto.mapper_i_sti)
         fotos = list(self.foto.fotos.values())
-        ud = {"version": VERSION, "status": self.foto.status, "ialt": len(fotos),
+        ud = {"version": VERSION, "status": {**self.foto.status, **self.foto.aistyr.status}, "ialt": len(fotos),
               "videoer": sum(1 for r in fotos if r.get("t") == "v"), "medGps": sum(1 for r in fotos if r.get("g")),
               "steder": len({(s["by"], s["land"]) for s in self.foto.steder.values()}), "scannet": self.foto.scannet,
               "sti": mapper["sti"], "stiFindes": mapper["findes"], "kilder": mapper["kilder"], "udeluk": self.foto.indst.get("udeluk") or [],
@@ -656,6 +697,85 @@ class BilledeView(HomeAssistantView):
         if f is None:
             return web.Response(status=404)
         return web.FileResponse(f, headers={"Cache-Control": "public, max-age=31536000, immutable", "Content-Type": "image/jpeg"})
+
+
+class UdsnitView(HomeAssistantView):
+    """Udsnit af et ansigt/dyr, fx /api/fotografi/udsnit/<foto-id>-a0.jpg."""
+
+    url = "/api/fotografi/udsnit/{noegle}"
+    name = "api:fotografi:udsnit"
+    requires_auth = False
+
+    def __init__(self, hass: HomeAssistant, foto: Fotografi) -> None:
+        self.hass = hass
+        self.foto = foto
+
+    async def get(self, request: web.Request, noegle: str) -> web.StreamResponse:
+        noegle = noegle.removesuffix(".jpg")
+        if not re.match(r"^[0-9a-f]{16}-[ay]\d{1,3}$", noegle) or noegle[:16] not in self.foto.fotos:
+            return web.Response(status=404)
+        async with self.foto._mini_sem:
+            f = await self.hass.async_add_executor_job(self.foto._lav_udsnit, noegle)
+        if f is None:
+            return web.Response(status=404)
+        return web.FileResponse(f, headers={"Cache-Control": "public, max-age=604800", "Content-Type": "image/jpeg"})
+
+
+class GrupperView(_View):
+    """Personer og dyr: navngiv, flet, 'det er ikke …', skjul."""
+
+    url = "/api/fotografi/grupper"
+    name = "api:fotografi:grupper"
+
+    async def post(self, request: web.Request) -> web.Response:
+        obj = await _json(request)
+        if obj is None:
+            return self.json_message("Forkert indhold", 400)
+        st = self.foto.aistyr
+        h = obj.get("handling")
+        if h == "saet":  # svar fra "Lær at kende"
+            fid, k = obj.get("fid"), obj.get("k")
+            if not isinstance(fid, str) or not isinstance(k, str) or not re.match(r"^[ay]\d{1,3}$", k):
+                return self.json_message("Forkert indhold", 400)
+            til = obj.get("til") if isinstance(obj.get("til"), str) else None
+            navn = obj.get("navn") if isinstance(obj.get("navn"), str) else None
+            res = await self.hass.async_add_executor_job(st.saet, fid, k, til, navn, bool(obj.get("ukendt")), bool(obj.get("forkert")))
+            if res is False:
+                return self.json_message("Findes ikke", 404)
+            if obj.get("gem"):
+                await self.hass.async_add_executor_job(st.afslut)
+            return self.json({"ok": True, "g": res if isinstance(res, str) else None})
+        if h == "omplacer":
+            obj["g"] = ""
+        if not isinstance(obj.get("g"), str):
+            return self.json_message("Forkert indhold", 400)
+        if h == "navngiv" and isinstance(obj.get("navn"), str):
+            res = await self.hass.async_add_executor_job(st.navngiv, obj["g"], obj["navn"])
+        elif h == "flet" and isinstance(obj.get("til"), str):
+            res = await self.hass.async_add_executor_job(st.flet, obj["g"], obj["til"])
+        elif h == "ikke" and isinstance(obj.get("fotos"), list) and len(obj["fotos"]) <= 20000:
+            res = await self.hass.async_add_executor_job(st.ikke, obj["g"], [str(x) for x in obj["fotos"]])
+        elif h in ("skjul", "vis"):
+            res = await self.hass.async_add_executor_job(st.skjul, obj["g"], h == "skjul")
+        elif h == "omplacer":
+            antal = await self.hass.async_add_executor_job(st.omplacer)
+            await self.hass.async_add_executor_job(st.afslut)
+            return self.json({"ok": True, "flyttet": antal, "etag": self.foto.etag()})
+        else:
+            return self.json_message("Ukendt handling", 400)
+        if res in (None, False):
+            return self.json_message("Gruppen findes ikke", 404)
+        return self.json({"ok": True, "g": res if isinstance(res, str) else obj["g"], "etag": self.foto.etag()})
+
+
+class LaerView(_View):
+    url = "/api/fotografi/laer"
+    name = "api:fotografi:laer"
+
+    async def get(self, request: web.Request) -> web.Response:
+        slags = "person" if request.query.get("slags") == "person" else "dyr"
+        liste = await self.hass.async_add_executor_job(self.foto.aistyr.laer_liste, slags)
+        return self.json({"liste": liste})
 
 
 class OriginalLinkView(_View):
@@ -755,6 +875,8 @@ class RoterView(_View):
         if obj is None or not isinstance(obj.get("id"), str) or not ID_RE.match(obj["id"]) or obj.get("grader") not in (90, -90, 180):
             return self.json_message("Forkert indhold", 400)
         rot = await self.hass.async_add_executor_job(self.foto.roter, obj["id"], obj["grader"])
+        if rot is not None:  # ansigter/dyr skal findes igen i det drejede billede
+            self.hass.async_create_background_task(self.foto.aistyr.koer(), "fotografi_ai")
         if rot is None:
             return self.json_message("Billedet findes ikke", 404)
         return self.json({"rot": rot, "etag": self.foto.etag()})
@@ -794,7 +916,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, foto), StatusView(hass, foto), IndstillingerView(hass, foto), ScanView(hass, foto),
                      BilledeView(hass, foto), OriginalLinkView(hass, foto), FilView(hass, foto), MineView(hass, foto),
-                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
+                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(
@@ -816,6 +938,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     else:
         entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STARTED, _start))
     entry.async_on_unload(async_track_time_interval(hass, _start, timedelta(hours=SCAN_HVER_TIME)))
+
+    async def _ai(_=None) -> None:  # tilføjelsen kan være startet senere end Home Assistant
+        hass.async_create_background_task(foto.aistyr.koer(), "fotografi_ai")
+
+    entry.async_on_unload(async_track_time_interval(hass, _ai, timedelta(minutes=30)))
     entry.async_on_unload(data["tv"].stop_alle)
     return True
 
