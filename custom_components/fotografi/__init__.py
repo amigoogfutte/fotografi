@@ -913,6 +913,90 @@ class AppRedirectView(HomeAssistantView):
         raise web.HTTPFound(f"{APP_URL}/index.html")
 
 
+GITHUB_REPO = "amigoogfutte/fotografi"
+_MANIFEST_URL = f"https://raw.githubusercontent.com/{GITHUB_REPO}/main/custom_components/fotografi/manifest.json"
+
+
+def _vtup(v: str) -> tuple:
+    return tuple(int(x) for x in re.findall(r"\d+", v or "0"))
+
+
+class OpdateringView(_View):
+    """Søg efter en ny version på GitHub, og installér den via Markedspladsen (HACS) + genstart."""
+
+    url = "/api/fotografi/opdatering"
+    name = "api:fotografi:opdatering"
+
+    async def _nyeste(self) -> str | None:
+        try:
+            s = async_get_clientsession(self.hass)
+            async with s.get(_MANIFEST_URL, params={"t": str(int(time.time()))}, timeout=15) as r:
+                if r.status != 200:
+                    return None
+                return json.loads(await r.text()).get("version")
+        except Exception:  # noqa: BLE001
+            _LOGGER.debug("Fotografi: kunne ikke hente nyeste version", exc_info=True)
+            return None
+
+    async def get(self, request: web.Request) -> web.Response:
+        nyeste = await self._nyeste()
+        return self.json({"nu": VERSION, "nyeste": nyeste, "ny": bool(nyeste and _vtup(nyeste) > _vtup(VERSION)),
+                          "kan": bool(request["hass_user"].is_admin)})
+
+    async def _via_hacs(self) -> bool:
+        hacs = self.hass.data.get("hacs")
+        if hacs is None:
+            return False
+        repo = None
+        for navn in (GITHUB_REPO, GITHUB_REPO.lower(), "amigoogfutte/Fotografi"):
+            try:
+                repo = hacs.repositories.get_by_full_name(navn)
+            except Exception:  # noqa: BLE001
+                repo = None
+            if repo:
+                break
+        if repo is None:
+            return False
+        try:
+            await repo.update_repository(ignore_issues=True, force=True)
+        except TypeError:
+            await repo.update_repository()
+        await repo.async_install()
+        return True
+
+    async def _via_update_entitet(self) -> bool:
+        from homeassistant.helpers import entity_registry as er
+
+        reg = er.async_get(self.hass)
+        for e in list(reg.entities.values()):
+            if e.domain == "update" and e.platform == "hacs" and "fotografi" in (e.original_name or e.name or e.entity_id).lower():
+                await self.hass.services.async_call("homeassistant", "update_entity", {"entity_id": e.entity_id}, blocking=True)
+                await self.hass.services.async_call("update", "install", {"entity_id": e.entity_id}, blocking=True)
+                return True
+        return False
+
+    async def post(self, request: web.Request) -> web.Response:
+        if not request["hass_user"].is_admin:
+            return self.json({"fejl": "Kun en administrator kan installere opdateringer"}, status_code=403)
+        ok = False
+        for metode in (self._via_hacs, self._via_update_entitet):
+            try:
+                if await metode():
+                    ok = True
+                    break
+            except Exception:  # noqa: BLE001
+                _LOGGER.warning("Fotografi: opdatering via %s fejlede", metode.__name__, exc_info=True)
+        if not ok:
+            return self.json({"fejl": "Kunne ikke hente opdateringen via Markedspladsen"}, status_code=500)
+
+        async def _genstart() -> None:
+            await asyncio.sleep(2)
+            await self.hass.services.async_call("homeassistant", "restart", {})
+
+        self.hass.async_create_background_task(_genstart(), "fotografi_genstart")
+        return self.json({"ok": True})
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Sæt integrationen op."""
     data = hass.data.setdefault(DOMAIN, {})
@@ -927,7 +1011,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, foto), StatusView(hass, foto), IndstillingerView(hass, foto), ScanView(hass, foto),
                      BilledeView(hass, foto), OriginalLinkView(hass, foto), FilView(hass, foto), MineView(hass, foto),
-                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), FundView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
+                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), FundView(hass, foto), OpdateringView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(
