@@ -124,9 +124,10 @@
   /* ---------- fremviser ---------- */
   #fv{ position:fixed; inset:0; z-index:60; background:#000; touch-action:none; }
   #fv .scene{ position:absolute; inset:0; overflow:hidden; display:flex; align-items:center; justify-content:center; }
-  #fv .scene.zoom{ overflow:auto; touch-action:auto; display:block; }
-  #fv .scene img.hoved, #fv .scene video{ max-width:100%; max-height:100%; object-fit:contain; transition:opacity .35s; user-select:none; -webkit-user-select:none; }
-  #fv .scene.zoom img.hoved{ max-width:none; max-height:none; width:250%; }
+  #fv .scene .zw{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; transform-origin:0 0; will-change:transform; }
+  #fv .scene .zw.glid{ transition:transform .25s ease; }
+  #fv .scene img.hoved, #fv .scene video{ max-width:100%; max-height:100%; object-fit:contain; transition:opacity .35s; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  #fv.zoomet .fvtop, #fv.zoomet .fvbund, #fv.zoomet .pil, #fv.zoomet .diasbar{ opacity:0; pointer-events:none; }
   #fv .scene img.slor{ position:absolute; inset:0; width:100%; height:100%; object-fit:contain; filter:blur(10px); opacity:.6; }
   #fv .fvtop{ position:absolute; top:0; left:0; right:0; z-index:3; display:flex; align-items:center; gap:8px; padding:calc(8px + var(--top)) 10px 22px; background:linear-gradient(rgba(0,0,0,.75),transparent); transition:opacity .3s; }
   #fv .fvtop .ft{ flex:1; min-width:0; }
@@ -243,7 +244,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.5.1";
+  const VERSION = "1.5.2";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -1133,10 +1134,9 @@
       const img=el("img",{class:"hoved",src:stor(f.id),alt:"",draggable:"false"});
       img.style.opacity=0; img.onload=()=>{ img.style.opacity=1; slor.remove(); };
       img.onerror=()=>{ slor.classList.remove("slor"); slor.style.filter="none"; slor.style.opacity=1; };
-      scene.append(slor, img);
-      // dobbelttryk = zoom
-      let sidst=0;
-      scene.addEventListener("click",e=>{ const nu=Date.now(); if(nu-sidst<300){ scene.classList.toggle("zoom"); fv.zoom=scene.classList.contains("zoom"); if(fv.zoom){ const x=e.clientX/window.innerWidth, y=e.clientY/window.innerHeight; requestAnimationFrame(()=>{ scene.scrollLeft=(scene.scrollWidth-scene.clientWidth)*x; scene.scrollTop=(scene.scrollHeight-scene.clientHeight)*y; }); } sidst=0; } else { sidst=nu; setTimeout(()=>{ if(sidst===nu){ if(fv&&!fv.zoom) b.classList.toggle("rolig"); } },300); } });
+      const zw=el("div",{class:"zw"}, img);
+      scene.append(slor, zw);
+      zoomPaa(scene, zw, img, b);
     }
     b.append(scene);
     // forudhent naboer
@@ -1165,6 +1165,78 @@
     // diasshow
     if(fv.dias){ clearTimeout(fv.dias.t); if(!fv.dias.pause && f.t!==1) fv.dias.t=setTimeout(()=>skift(1), fv.dias.interval*1000); }
     rolig();
+  }
+  // ---------- Zoom med fingrene (knib), dobbelttryk, musehjul og træk ----------
+  function zoomPaa(scene, zw, img, b){
+    const MAX=6;
+    let s=1, tx=0, ty=0;
+    const pt=new Map(); let start=null, flyttet=false, sidst=0, rafT=0;
+    const grund=()=>{ // billedets placering ved zoom 1 (i forhold til scenen)
+      const sr=scene.getBoundingClientRect(), r=img.getBoundingClientRect();
+      return {W:sr.width, H:sr.height, sl:sr.left, st:sr.top, l:(r.left-sr.left-tx)/s, t:(r.top-sr.top-ty)/s, w:r.width/s, h:r.height/s};
+    };
+    const graens=g=>{
+      const ax=(W,l,w,t)=>{ const bw=s*w; if(bw<=W) return (W-bw)/2-s*l; return Math.min(-s*l, Math.max(W-s*(l+w), t)); };
+      tx=ax(g.W,g.l,g.w,tx); ty=ax(g.H,g.t,g.h,ty);
+    };
+    const tegn=(glid)=>{
+      zw.classList.toggle("glid",!!glid);
+      zw.style.transform=`translate(${tx}px,${ty}px) scale(${s})`;
+      const z=s>1.01; if(fv) fv.zoom=z; b.classList.toggle("zoomet",z);
+      cancelAnimationFrame(rafT); rafT=requestAnimationFrame(()=>{ if(fv&&fv.fund&&window.onresize) window.onresize(); });
+      if(glid) setTimeout(()=>{ if(fv&&fv.fund&&window.onresize) window.onresize(); },280);
+    };
+    const zoomVed=(ny, cx, cy, glid)=>{ // zoom omkring punktet (cx,cy) i skærmkoordinater
+      const g=grund(); ny=Math.max(1,Math.min(MAX,ny));
+      const px=cx-g.sl, py=cy-g.st;
+      tx=px-(px-tx)*ny/s; ty=py-(py-ty)*ny/s; s=ny;
+      graens(g); tegn(glid);
+    };
+    const nulstil=glid=>{ s=1; tx=0; ty=0; tegn(glid); };
+    const midt=()=>{ const a=[...pt.values()]; return {x:(a[0].x+a[1].x)/2, y:(a[0].y+a[1].y)/2, d:Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y)}; };
+    scene.addEventListener("pointerdown",e=>{
+      if(e.pointerType==="mouse" && e.button!==0) return;
+      pt.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      try{ scene.setPointerCapture(e.pointerId); }catch(_){}
+      if(pt.size===1){ flyttet=false; start={x:e.clientX,y:e.clientY,tx,ty}; }
+      if(pt.size===2){ const m=midt(); start={...m, s, tx, ty}; flyttet=true; }
+    });
+    scene.addEventListener("pointermove",e=>{
+      if(!pt.has(e.pointerId)) return;
+      pt.set(e.pointerId,{x:e.clientX,y:e.clientY});
+      if(pt.size>=2 && start && start.d){
+        const m=midt(); const g=grund();
+        const ny=Math.max(1,Math.min(MAX, start.s*m.d/start.d));
+        // punktet under fingrene ved start følger fingrene
+        const px0=start.x-g.sl, py0=start.y-g.st, px=m.x-g.sl, py=m.y-g.st;
+        tx=px-(px0-start.tx)*ny/start.s; ty=py-(py0-start.ty)*ny/start.s; s=ny;
+        graens(g); tegn(false);
+      } else if(pt.size===1 && start){
+        const dx=e.clientX-start.x, dy=e.clientY-start.y;
+        if(Math.abs(dx)+Math.abs(dy)>8) flyttet=true;
+        if(s>1.01){ tx=start.tx+dx; ty=start.ty+dy; graens(grund()); tegn(false); }
+      }
+    });
+    const slip=e=>{
+      if(!pt.has(e.pointerId)) return;
+      pt.delete(e.pointerId);
+      if(pt.size===1){ const [p]=[...pt.values()]; start={x:p.x,y:p.y,tx,ty}; }
+      else if(pt.size===0){ start=null; if(s<1.05 && s!==1) nulstil(true); }
+    };
+    scene.addEventListener("pointerup",slip); scene.addEventListener("pointercancel",slip);
+    // dobbelttryk = zoom ind/ud, enkelt tryk = vis/skjul knapper
+    scene.addEventListener("click",e=>{
+      if(flyttet){ flyttet=false; return; }
+      const nu=Date.now();
+      if(nu-sidst<300){ sidst=0; if(s>1.01) nulstil(true); else zoomVed(2.5, e.clientX, e.clientY, true); }
+      else { sidst=nu; setTimeout(()=>{ if(sidst===nu && fv && !fv.zoom) b.classList.toggle("rolig"); },300); }
+    });
+    // musehjul / touchpad-knib på PC
+    scene.addEventListener("wheel",e=>{ e.preventDefault(); zoomVed(s*Math.exp(-e.deltaY*(e.ctrlKey?0.01:0.0015)), e.clientX, e.clientY, false); },{passive:false});
+    // iPhone: stop Safaris egen side-zoom i fremviseren
+    for(const t of ["gesturestart","gesturechange"]) scene.addEventListener(t,e=>e.preventDefault());
+    img.addEventListener("load",()=>{ if(s!==1) nulstil(false); });
+    nulstil(false);
   }
   function soegeordRaekke(f){
     const v=el("div",{class:"v"});
