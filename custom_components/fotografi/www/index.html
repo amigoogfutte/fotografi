@@ -220,6 +220,14 @@
   .laer .svar kbd{ margin-left:auto; font-size:11px; color:var(--muted); }
   .pers{ display:flex; gap:8px; align-items:center; }
   .pers img{ width:56px; height:56px; border-radius:50%; object-fit:cover; flex:none; }
+  /* ---------- Foto Rediger oven på billedet ---------- */
+  #redlag{ position:fixed; inset:0; z-index:85; background:#1b1c1e; }
+  #redlag iframe{ position:absolute; inset:0; width:100%; height:100%; border:0; opacity:0; pointer-events:none; }
+  #redlag.aaben iframe{ opacity:1; pointer-events:auto; }
+  #redlag .vent{ position:absolute; inset:0; display:flex; flex-direction:column; gap:18px; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  #redlag.aaben .vent{ display:none; }
+  #redlag .vent img{ width:120px; height:120px; object-fit:cover; border-radius:12px; opacity:.8; }
+  @media (max-width:425px){ #fv .fvbund{ gap:5px; } }
   #toast{ position:fixed; left:50%; bottom:calc(24px + var(--bund)); transform:translateX(-50%); background:#2a2f3d; padding:10px 16px; border-radius:12px; z-index:90; box-shadow:0 6px 20px rgba(0,0,0,.5); font-size:14px; max-width:90vw; transition:opacity .25s; }
 </style>
 </head>
@@ -239,12 +247,13 @@
 <div id="valgbar" class="hidden"></div>
 <div id="dialog" class="dialog hidden"></div>
 <div id="tvbar" class="hidden"></div>
+<div id="redlag" class="hidden"></div>
 <div id="toast" class="hidden"></div>
 
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.6.0";
+  const VERSION = "1.7.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -513,7 +522,7 @@
     }
     if(zoom==="aar"){
       m.append(vaerktoej("Tidslinje", antalTekst(alle), {zoom:true}));
-      m.append(dagRaekke());
+      m.append(dagRaekke()||"");
       const aar={}; for(const f of alle){ const k=f.d.slice(0,4); (aar[k]=aar[k]||[]).push(f); }
       const g=el("div",{class:"grupper"});
       for(const k of Object.keys(aar).sort().reverse()) g.append(gflise(k, flertal(aar[k].length,"billede","billeder"), forside(aar[k]), ()=>gaaTil("#tid/"+k)));
@@ -521,7 +530,7 @@
     }
     if(zoom==="mnd"){
       m.append(vaerktoej("Tidslinje", antalTekst(alle), {zoom:true}));
-      m.append(dagRaekke());
+      m.append(dagRaekke()||"");
       const mdr={}; for(const f of alle){ const k=f.d.slice(0,7); (mdr[k]=mdr[k]||[]).push(f); }
       let aar="", g=null;
       for(const k of Object.keys(mdr).sort().reverse()){
@@ -532,7 +541,7 @@
     }
     const liste=sorter(alle);
     m.append(vaerktoej("Tidslinje", antalTekst(liste), {zoom:true, fotos:liste}));
-    m.append(dagRaekke());
+    m.append(dagRaekke()||"");
     m.append(liste.length? gitter(liste,"dag") : el("div",{class:"tom"}, status&&status.stiFindes? "Der er ikke fundet nogen billeder endnu." : "Henter …"));
   }
 
@@ -1154,6 +1163,7 @@
       el("button",{class:"rund",type:"button",title:"Diasshow",onclick:()=>{ if(fv.dias){ fv.dias.pause=!fv.dias.pause; } else fv.dias={interval:indst.dias,t:null}; tegnFV(); }}, fv.dias&&!fv.dias.pause? "⏸":"▶"),
       f.t!==1? el("button",{class:"rund",type:"button",title:"Drej billedet (med uret)",onclick:()=>roter(f)},"↻") : null,
       f.t!==1? el("button",{class:"rund"+(fv.fund?" on":""),type:"button",title:"Personer og dyr på billedet",onclick:()=>{ fv.fund=!fv.fund; tegnFV(); }},"👤") : null,
+      f.t!==1 && kanRed? el("button",{class:"rund",type:"button",title:"Rediger billedet","aria-label":"Rediger billedet",onclick:()=>rediger(f)},"✏️") : null,
       el("button",{class:"rund",type:"button",title:"Læg i album",onclick:()=>vaelgAlbum([f.id])},"➕"),
       el("button",{class:"rund",type:"button",title:"Vis på TV",onclick:()=>tvDialog(fv.liste,fv.i)},"📺"),
       el("button",{class:"rund",type:"button",title:"Hent original",onclick:()=>hentOriginal(f)},"⬇"),
@@ -1312,6 +1322,56 @@
       })();
     });
   }
+  // ---------- Rediger: åbner appen Foto Rediger oven på billedet ----------
+  // Originalen hentes fra NAS'en og sendes direkte til Foto Rediger på telefonen. Filen på NAS'en ændres ikke.
+  const REDAPP="/fotorediger-app/";
+  let kanRed=ls.get("fg_kanred",false), red=null;
+  async function tjekRed(){
+    try{ const r=await fetch(REDAPP+"manifest.webmanifest",{cache:"no-store"}); const k=r.ok && (await r.json()).name==="Foto Rediger"; if(k!==kanRed){ kanRed=k; ls.set("fg_kanred",k); if(fv&&!red) tegnFV(); } }catch(e){}
+  }
+  function rediger(f){
+    if(red) return;
+    if(fv&&fv.dias){ clearTimeout(fv.dias.t); fv.dias=null; }
+    const lag=$("redlag"), tekst=el("div",null,"Henter billedet …"), stop=new AbortController();
+    const ramme=el("iframe",{title:"Foto Rediger",allow:"web-share; clipboard-write",src:REDAPP+"index.html#fra-fotografi"});
+    const maal=el("div",{style:{position:"absolute",visibility:"hidden",paddingTop:"var(--top)",paddingBottom:"var(--bund)"}});
+    lag.replaceChildren(ramme, el("div",{class:"vent"}, el("img",{src:mini(f.id),alt:""}), tekst, el("button",{class:"btn",type:"button",onclick:()=>lukRed()},"Fortryd")), maal);
+    lag.classList.remove("hidden","aaben");
+    const cs=getComputedStyle(maal), pc=v=>parseFloat(v)||0;
+    red={f, ramme, stop, klar:false, sendt:false, blob:null, kopi:false, rot:((f.rot||0)+(roterTil[f.id]||0))%360, top:pc(cs.paddingTop), bund:pc(cs.paddingBottom), tekst};
+    history.pushState({red:1},"",location.href);   // telefonens tilbage-bevægelse lukker redigeringen, ikke billedet
+    hentTilRed(red);
+  }
+  function sendRed(){ if(!red||!red.klar||!red.blob) return; red.ramme.contentWindow.postMessage({app:"fotografi",t:"billede",blob:red.blob,navn:red.f.n,id:red.f.id,rot:red.rot,kopi:red.kopi,top:red.top,bund:red.bund},location.origin); red.tekst.textContent="Åbner billedet …"; }
+  async function hentTilRed(x){
+    try{
+      const l=await api(API+"/link/"+x.f.id); if(!l.ok) throw new Error("link");
+      const r=await fetch((await l.json()).url,{signal:x.stop.signal}); if(!r.ok) throw new Error("fil");
+      const ialt=x.f.z||0, dele=[]; let n=0;
+      if(r.body&&r.body.getReader){ const l2=r.body.getReader(); for(;;){ const {done,value}=await l2.read(); if(done) break; dele.push(value); n+=value.length; if(red===x && ialt) x.tekst.textContent=`Henter billedet … ${Math.min(99,Math.round(n/ialt*100))} %`; } }
+      else dele.push(await r.arrayBuffer());
+      if(red!==x) return; x.blob=new Blob(dele,{type:r.headers.get("Content-Type")||""}); sendRed();
+    }catch(e){ if(red===x && e.name!=="AbortError"){ toast(e.login?"Du er ikke logget ind":"Billedet kunne ikke hentes fra NAS'en"); lukRed(); } }
+  }
+  function fjernRed(x){ if(red!==x) return; red=null; const lag=$("redlag"); lag.classList.add("hidden"); lag.classList.remove("aaben"); lag.replaceChildren(); if(fv) tegnFV(); }
+  function lukRed(fraHistorik){
+    const x=red; if(!x) return; x.stop.abort();
+    if(!fraHistorik && history.state&&history.state.red){ history.back(); return; }   // popstate lukker resten
+    if(x.gemt||!$("redlag").classList.contains("aaben")){ fjernRed(x); return; }
+    $("redlag").classList.add("hidden"); x.ramme.contentWindow.postMessage({app:"fotografi",t:"gem"},location.origin); setTimeout(()=>fjernRed(x),2500);   // kladden når at blive gemt
+  }
+  window.addEventListener("message",async e=>{
+    const x=red, m=e.data; if(!x||e.origin!==location.origin||e.source!==x.ramme.contentWindow||!m||m.app!=="fotorediger") return;
+    if(m.t==="klar"){ x.klar=true; sendRed(); }
+    else if(m.t==="aaben") $("redlag").classList.add("aaben");
+    else if(m.t==="luk"){ x.gemt=true; lukRed(); }
+    else if(m.t==="gemt") fjernRed(x);
+    else if(m.t==="ulaeselig"){   // fx HEIC i Chrome: brug skærmudgaven i stedet
+      if(x.kopi){ toast("Billedet kan ikke redigeres"); lukRed(); return; }
+      try{ const r=await fetch(stor(x.f.id)); if(!r.ok) throw 0; x.blob=await r.blob(); x.kopi=true; if(red===x) sendRed(); }catch(_){ if(red===x){ toast("Billedet kan ikke redigeres"); lukRed(); } }
+    }
+  });
+  window.addEventListener("popstate",()=>{ if(red) lukRed(true); });
   function startDias(liste){ if(!liste||!liste.length) return; let l=liste; if(indst.bland){ l=liste.slice(); for(let i=l.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [l[i],l[j]]=[l[j],l[i]]; } } aabnFV(l,0,true); }
   // swipe og taster
   (function(){
@@ -1325,6 +1385,7 @@
     b.addEventListener("mousemove",()=>{ if(fv) rolig(); });
     document.addEventListener("keydown",e=>{
       if(e.target.matches("input,select,textarea")) return;
+      if(red){ if(e.key==="Escape") lukRed(); return; }
       if(e.key==="Escape"){ if(!$("dialog").classList.contains("hidden")) lukDialog(); else if(fv) lukFV(); else if(vaelgTilstand) afslutValg(); }
       if(!fv) return;
       if(e.key==="ArrowRight") skift(1); else if(e.key==="ArrowLeft") skift(-1);
@@ -1600,6 +1661,7 @@
     await handleLoginReturn();
     opdater();
     hentTvAktive();
+    tjekRed();
     window.addEventListener("online",()=>opdater());
     document.addEventListener("visibilitychange",()=>{ if(!document.hidden){ opdater(); hentTvAktive(); } });
   })();

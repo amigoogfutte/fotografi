@@ -37,6 +37,10 @@ Installation: Indstillinger → Tilføjelser → Butik → ⋮ → Repositories 
 
 Modeller: InsightFace buffalo_s (ansigter, kun til ikke-kommerciel brug) og YOLOX-S (dyr, Apache-2.0). De hentes, når tilføjelsen bygges.
 
+## ✏️ Rediger
+
+Er [Foto Rediger](https://github.com/amigoogfutte/fotorediger) installeret, kommer der en ✏️-knap under hvert billede. Originalen hentes fra NAS'en og åbnes i Foto Rediger oven på billedet. Filen på NAS'en bliver ikke ændret; det færdige billede gemmes på telefonen.
+
 ## Installation
 
 1. NAS'en skal være tilføjet i Home Assistant: **Indstillinger → System → Lager → Tilføj netværkslager** (Medier, Samba/CIFS). Er den allerede tilføjet til Biograf som `film`, kan den samme bruges. Billederne ligger så fx i `/media/film/Billeder`.
