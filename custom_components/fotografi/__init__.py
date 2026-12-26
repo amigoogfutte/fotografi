@@ -8,12 +8,14 @@ så de ikke fylder i Home Assistants backups.
 from __future__ import annotations
 
 import asyncio
+import errno
 import hashlib
 import json
 import logging
 import os
 import re
 import secrets
+import shutil
 import threading
 import time
 from datetime import timedelta
@@ -40,6 +42,8 @@ WWW = Path(__file__).parent / "www"
 ID_RE = re.compile(r"^[0-9a-f]{16}$")
 _ALBUM_RE = re.compile(r"^[0-9a-f]{10}$")
 HEIF_KRAV = ["pillow-heif"]
+MAX_KOPI = 60 * 1024 * 1024
+_REDIGERET_RE = re.compile(r"-redigeret(-\d+)?$", re.I)
 
 
 def _laes_json(f: Path, standard):
@@ -83,6 +87,8 @@ class Fotografi:
         self.hass = hass
         self.root = Path(root)
         self._laas = threading.Lock()
+        self._kopilaas = threading.Lock()
+        self._nyligt: dict[str, dict] = {}
         self._koerer = asyncio.Lock()
         self._mini_sem = asyncio.Semaphore(3)
         self._laver: dict[str, asyncio.Future] = {}
@@ -253,6 +259,10 @@ class Fotografi:
             raise FileNotFoundError("Billedmappen kan ikke findes: " + ", ".join(utilgaengelige))
         self.status["utilgaengelige"] = utilgaengelige
         with self._laas:
+            # Redigerede kopier, der er gemt mens gennemgangen kørte, må ikke forsvinde fra oversigten
+            for fid, rec in self._nyligt.items():
+                nye.setdefault(fid, rec)
+            self._nyligt.clear()
             self.fotos = nye
             self.scannet = int(time.time() * 1000)
             self._aendret()
@@ -453,6 +463,72 @@ class Fotografi:
                 pass
         self._gem_fotos()
         return rot
+
+    def gem_kopi(self, fid: str, tmp: Path) -> dict:
+        """Læg en redigeret JPEG ved siden af originalen. Der laves altid en ny fil; intet bliver overskrevet."""
+        from PIL import Image
+
+        org = self.fotos.get(fid)
+        if not org or org.get("t") == "v":
+            raise KeyError(fid)
+        try:
+            with Image.open(tmp) as im:
+                if im.format != "JPEG":
+                    raise ValueError("ikke JPEG")
+                im.verify()
+        except OSError as err:  # Pillows "ukendt billede" er også en OSError
+            raise ValueError(str(err)) from err
+        kilde = self.fuld_sti(org)
+        if not os.path.isdir(os.path.dirname(kilde)):
+            raise FileNotFoundError(os.path.dirname(kilde))
+        rel_mappe, _, navn = org["r"].rpartition("/")
+        stamme = _REDIGERET_RE.sub("", os.path.splitext(navn)[0])
+        with self._kopilaas:
+            for n in range(1, 1000):
+                nyt = f"{stamme}-redigeret{'' if n == 1 else f'-{n}'}.jpg"
+                maal = os.path.join(os.path.dirname(kilde), nyt)
+                try:
+                    ud = open(maal, "xb")  # "x": fejler, hvis filen findes i forvejen
+                except FileExistsError:
+                    continue
+                break
+            else:
+                raise OSError("for mange kopier")
+            try:
+                with ud, open(tmp, "rb") as ind:
+                    shutil.copyfileobj(ind, ud, 1024 * 1024)
+                if os.path.getsize(maal) != os.path.getsize(tmp):
+                    raise OSError("filen blev ikke skrevet helt")
+            except OSError:
+                try:
+                    os.unlink(maal)  # kun den halve fil, vi selv lige har lavet
+                except OSError:
+                    pass
+                raise
+        try:  # samme tid som originalen, så billeder uden dato i filen stadig sorteres rigtigt
+            t = os.stat(kilde)
+            os.utime(maal, (t.st_atime, t.st_mtime))
+        except OSError:
+            pass
+        st = os.stat(maal)
+        rec = {"r": f"{rel_mappe}/{nyt}" if rel_mappe else nyt, "s": st.st_size, "m": int(st.st_mtime)}
+        meta = scanner.laes_meta(maal, rec["r"], rec["m"], self.tz)
+        if "g" in meta and not scanner.gyldig_gps(meta["g"]):
+            del meta["g"]
+        if meta.get("dk") != "e" and org.get("d"):
+            meta["d"], meta["dk"] = org["d"], org.get("dk") or "f"
+        if not meta.get("g") and org.get("g"):
+            meta["g"] = org["g"]
+        rec.update(meta)
+        if org.get("q"):
+            rec["q"] = org["q"]
+        nid = self._id(self.rod(org), rec["r"])
+        with self._laas:
+            self.fotos[nid] = rec
+            self._nyligt[nid] = rec
+            self._aendret()
+        self._gem_fotos()
+        return {"id": nid, "navn": nyt}
 
     def _lav_udsnit(self, noegle: str) -> Path | None:
         """Et lille kvadratisk billede af et ansigt/dyr (til Personer og dyr)."""
@@ -877,6 +953,49 @@ class SoegeordView(_View):
         return self.json({"soegeord": ud, "etag": self.foto.etag()})
 
 
+class GemKopiView(_View):
+    """Modtager et færdigt billede fra Foto Rediger og lægger det ved siden af originalen på NAS'en."""
+
+    url = "/api/fotografi/gem_kopi/{fid}"
+    name = "api:fotografi:gem_kopi"
+
+    async def post(self, request: web.Request, fid: str) -> web.Response:
+        if not ID_RE.match(fid) or fid not in self.foto.fotos:
+            return self.json_message("Billedet findes ikke", 404)
+        job = self.hass.async_add_executor_job
+        tmp = self.foto.cache / f".upload-{secrets.token_hex(8)}"
+        try:
+            f = await job(open, tmp, "wb")
+            try:
+                n = 0
+                async for del_ in request.content.iter_chunked(1024 * 1024):
+                    n += len(del_)
+                    if n > MAX_KOPI:
+                        return self.json_message("Billedet fylder for meget", 413)
+                    await job(f.write, del_)
+            finally:
+                await job(f.close)
+            svar = await job(self.foto.gem_kopi, fid, tmp)
+        except KeyError:
+            return self.json_message("Billedet findes ikke", 404)
+        except FileNotFoundError:
+            return self.json_message("Mappen på NAS'en kan ikke nås lige nu", 503)
+        except OSError as err:
+            _LOGGER.warning("Fotografi: kunne ikke gemme redigeret billede: %s", err)
+            if err.errno in (errno.EACCES, errno.EPERM, errno.EROFS):
+                return self.json_message("Home Assistant har ikke lov til at skrive i mappen på NAS'en", 403)
+            if err.errno in (errno.ENOSPC, errno.EDQUOT):
+                return self.json_message("Der er ikke plads på NAS'en", 507)
+            return self.json_message("Billedet kunne ikke gemmes på NAS'en", 500)
+        except Exception as err:  # noqa: BLE001 – ødelagt eller forkert fil
+            _LOGGER.warning("Fotografi: modtog et ugyldigt billede: %s", err)
+            return self.json_message("Billedet kunne ikke læses", 400)
+        finally:
+            await job(lambda: tmp.unlink(missing_ok=True))
+        self.hass.async_create_background_task(self.foto.aistyr.koer(), "fotografi_ai")
+        return self.json(svar)
+
+
 class RoterView(_View):
     url = "/api/fotografi/roter"
     name = "api:fotografi:roter"
@@ -1011,7 +1130,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths([StaticPathConfig(APP_URL, str(WWW), False)])
         for view in (BibliotekView(hass, foto), StatusView(hass, foto), IndstillingerView(hass, foto), ScanView(hass, foto),
                      BilledeView(hass, foto), OriginalLinkView(hass, foto), FilView(hass, foto), MineView(hass, foto),
-                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), FundView(hass, foto), OpdateringView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
+                     AlbumsView(hass, foto), MigView(hass, foto), RoterView(hass, foto), GemKopiView(hass, foto), SoegeordView(hass, foto), UdsnitView(hass, foto), GrupperView(hass, foto), LaerView(hass, foto), FundView(hass, foto), OpdateringView(hass, foto), AppRedirectView(), *tv_mod.views(hass, foto, tv, _View)):
             hass.http.register_view(view)
 
     frontend.async_register_built_in_panel(

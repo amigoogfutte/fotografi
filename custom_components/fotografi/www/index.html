@@ -236,6 +236,7 @@
   <div class="toprow">
     <div class="logo" id="logo">📷<span class="lang"> Foto<span>grafi</span></span></div>
     <div class="soeg"><span class="ik">🔍</span><input id="soeg" type="search" placeholder="Søg sted, år, måned, mappe …" autocomplete="off"><button class="ryd hidden" id="ryd" aria-label="Ryd">✕</button></div>
+    <button class="ikonknap hidden" id="redknap" aria-label="Åbn Foto Rediger" title="Foto Rediger">✏️</button>
     <button class="ikonknap" id="indstKnap" aria-label="Indstillinger">⚙️</button>
   </div>
   <div class="chips" id="chips"></div>
@@ -253,7 +254,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.7.0";
+  const VERSION = "1.8.0";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -1327,22 +1328,24 @@
   const REDAPP="/fotorediger-app/";
   let kanRed=ls.get("fg_kanred",false), red=null;
   async function tjekRed(){
-    try{ const r=await fetch(REDAPP+"manifest.webmanifest",{cache:"no-store"}); const k=r.ok && (await r.json()).name==="Foto Rediger"; if(k!==kanRed){ kanRed=k; ls.set("fg_kanred",k); if(fv&&!red) tegnFV(); } }catch(e){}
+    try{ const r=await fetch(REDAPP+"manifest.webmanifest",{cache:"no-store"}); const k=r.ok && (await r.json()).name==="Foto Rediger"; if(k!==kanRed){ kanRed=k; ls.set("fg_kanred",k); if(fv&&!red) tegnFV(); } $("redknap").classList.toggle("hidden",!kanRed); }catch(e){}
   }
+  // f: billedet der skal redigeres. Uden f åbnes Foto Redigers egen forside (✏️ øverst i appen)
   function rediger(f){
     if(red) return;
     if(fv&&fv.dias){ clearTimeout(fv.dias.t); fv.dias=null; }
-    const lag=$("redlag"), tekst=el("div",null,"Henter billedet …"), stop=new AbortController();
+    const lag=$("redlag"), tekst=el("div",null,f?"Henter billedet …":"Åbner Foto Rediger …"), stop=new AbortController();
     const ramme=el("iframe",{title:"Foto Rediger",allow:"web-share; clipboard-write",src:REDAPP+"index.html#fra-fotografi"});
     const maal=el("div",{style:{position:"absolute",visibility:"hidden",paddingTop:"var(--top)",paddingBottom:"var(--bund)"}});
-    lag.replaceChildren(ramme, el("div",{class:"vent"}, el("img",{src:mini(f.id),alt:""}), tekst, el("button",{class:"btn",type:"button",onclick:()=>lukRed()},"Fortryd")), maal);
+    lag.replaceChildren(ramme, el("div",{class:"vent"}, f? el("img",{src:mini(f.id),alt:""}):null, tekst, el("button",{class:"btn",type:"button",onclick:()=>lukRed()},"Fortryd")), maal);
     lag.classList.remove("hidden","aaben");
     const cs=getComputedStyle(maal), pc=v=>parseFloat(v)||0;
-    red={f, ramme, stop, klar:false, sendt:false, blob:null, kopi:false, rot:((f.rot||0)+(roterTil[f.id]||0))%360, top:pc(cs.paddingTop), bund:pc(cs.paddingBottom), tekst};
+    red={f, ramme, stop, klar:false, sendt:false, blob:null, kopi:false, rot:f? ((f.rot||0)+(roterTil[f.id]||0))%360 : 0, nye:[], top:pc(cs.paddingTop), bund:pc(cs.paddingBottom), tekst};
     history.pushState({red:1},"",location.href);   // telefonens tilbage-bevægelse lukker redigeringen, ikke billedet
-    hentTilRed(red);
+    if(f) hentTilRed(red);
   }
-  function sendRed(){ if(!red||!red.klar||!red.blob) return; red.ramme.contentWindow.postMessage({app:"fotografi",t:"billede",blob:red.blob,navn:red.f.n,id:red.f.id,rot:red.rot,kopi:red.kopi,top:red.top,bund:red.bund},location.origin); red.tekst.textContent="Åbner billedet …"; }
+  const tilRed=(x,m)=>{ const w=x.ramme.contentWindow; if(w) w.postMessage(Object.assign({app:"fotografi"},m),location.origin); };
+  function sendRed(){ if(!red||!red.klar) return; if(!red.f){ tilRed(red,{t:"start",nas:true,top:red.top,bund:red.bund}); return; } if(!red.blob) return; red.ramme.contentWindow.postMessage({app:"fotografi",t:"billede",blob:red.blob,navn:red.f.n,id:red.f.id,rot:red.rot,kopi:red.kopi,nas:true,top:red.top,bund:red.bund},location.origin); red.tekst.textContent="Åbner billedet …"; }
   async function hentTilRed(x){
     try{
       const l=await api(API+"/link/"+x.f.id); if(!l.ok) throw new Error("link");
@@ -1353,12 +1356,32 @@
       if(red!==x) return; x.blob=new Blob(dele,{type:r.headers.get("Content-Type")||""}); sendRed();
     }catch(e){ if(red===x && e.name!=="AbortError"){ toast(e.login?"Du er ikke logget ind":"Billedet kunne ikke hentes fra NAS'en"); lukRed(); } }
   }
-  function fjernRed(x){ if(red!==x) return; red=null; const lag=$("redlag"); lag.classList.add("hidden"); lag.classList.remove("aaben"); lag.replaceChildren(); if(fv) tegnFV(); }
+  function fjernRed(x){ if(red!==x) return; red=null; const lag=$("redlag"); lag.classList.add("hidden"); lag.classList.remove("aaben"); lag.replaceChildren(); if(x.nye.length) visNye(x); else if(fv) tegnFV(); }
   function lukRed(fraHistorik){
     const x=red; if(!x) return; x.stop.abort();
     if(!fraHistorik && history.state&&history.state.red){ history.back(); return; }   // popstate lukker resten
     if(x.gemt||!$("redlag").classList.contains("aaben")){ fjernRed(x); return; }
-    $("redlag").classList.add("hidden"); x.ramme.contentWindow.postMessage({app:"fotografi",t:"gem"},location.origin); setTimeout(()=>fjernRed(x),2500);   // kladden når at blive gemt
+    $("redlag").classList.add("hidden"); tilRed(x,{t:"gem"}); setTimeout(()=>fjernRed(x),2500);   // kladden når at blive gemt
+  }
+  // Det færdige billede fra Foto Rediger lægges som en ny fil ved siden af originalen på NAS'en
+  async function gemPaaNas(x,m){
+    const id=m.id||(x.f&&x.f.id); let svar;
+    try{
+      const r=await api(API+"/gem_kopi/"+id,{method:"POST",headers:{"Content-Type":"image/jpeg"},body:m.blob},false,300000);
+      const j=await r.json().catch(()=>({})); if(!r.ok) throw new Error(r.status===404&&!j.message? "Fotografi skal opdateres først" : j.message||"Billedet kunne ikke gemmes på NAS'en");
+      x.nye.push({fra:id,til:j.id}); svar={ok:true,navn:j.navn};
+    }catch(e){ svar={ok:false,fejl:e.login?"Du er ikke logget ind i Fotografi":e.name==="AbortError"||e instanceof TypeError?"Ingen forbindelse til Home Assistant":e.message}; }
+    if(red===x) tilRed(x,Object.assign({t:"nasgemt",nr:m.nr},svar)); else { toast(svar.ok? "Gemt på NAS'en: "+svar.navn : svar.fejl); if(svar.ok) visNye(x); }
+  }
+  async function visNye(x){   // vis den nye udgave lige efter originalen
+    const nye=x.nye; x.nye=[]; if(!nye.length) return;
+    try{ await hentBib(); }catch(e){ if(fv) tegnFV(); return; }
+    const n=nye[nye.length-1], ny=byId[n.til];
+    if(fv && ny){
+      const l=fv.liste.slice(); for(const k of nye){ const i=l.findIndex(a=>a.id===k.fra), b=byId[k.til]; if(b && !l.some(a=>a.id===k.til)) l.splice(i<0?l.length:i+1,0,b); }
+      fv.liste=l; fv.i=Math.max(0,l.findIndex(a=>a.id===n.til)); tegnFV(); toast("Her er den redigerede udgave");
+      $("syncBar").dataset.nyt="1"; visBar("Der er nye billeder – tryk for at vise dem","info");
+    } else { $("syncBar").dataset.nyt=""; visBar(""); scrollGemt[aktivNoegle]=window.scrollY; render(false); }
   }
   window.addEventListener("message",async e=>{
     const x=red, m=e.data; if(!x||e.origin!==location.origin||e.source!==x.ramme.contentWindow||!m||m.app!=="fotorediger") return;
@@ -1366,6 +1389,7 @@
     else if(m.t==="aaben") $("redlag").classList.add("aaben");
     else if(m.t==="luk"){ x.gemt=true; lukRed(); }
     else if(m.t==="gemt") fjernRed(x);
+    else if(m.t==="gemnas" && m.blob instanceof Blob && (!m.id || /^[0-9a-f]{16}$/.test(m.id))) gemPaaNas(x,m);
     else if(m.t==="ulaeselig"){   // fx HEIC i Chrome: brug skærmudgaven i stedet
       if(x.kopi){ toast("Billedet kan ikke redigeres"); lukRed(); return; }
       try{ const r=await fetch(stor(x.f.id)); if(!r.ok) throw 0; x.blob=await r.blob(); x.kopi=true; if(red===x) sendRed(); }catch(_){ if(red===x){ toast("Billedet kan ikke redigeres"); lukRed(); } }
@@ -1562,6 +1586,7 @@
   $("ryd").onclick=()=>{ rydSoeg(); render(true); };
   $("logo").onclick=()=>{ rydSoeg(); gaaTil("#tid"); window.scrollTo(0,0); };
   $("indstKnap").onclick=()=>aabnIndst();
+  $("redknap").onclick=()=>rediger(); $("redknap").classList.toggle("hidden",!kanRed);
 
   // ================= LOGIN (samme Home Assistant-login som de andre apps) =================
   let inFrame=false; try{ inFrame = window.self !== window.top; }catch(e){ inFrame=true; }
@@ -1599,11 +1624,11 @@
     if(expected && q.get("state")!==expected){ toast("Login mislykkedes – prøv igen"); return; }
     try{ authSet(await tokenRequest({grant_type:"authorization_code",code,client_id:CLIENT_ID})); toast("Logget ind"); }catch(e){ toast("Login mislykkedes – prøv igen"); }
   }
-  async function api(path,opts={},retried){
+  async function api(path,opts={},retried,ms){
     const t=await getToken(retried);
     if(!t){ const e=new Error("login"); e.login=true; throw e; }
-    const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}));
-    if(r.status===401 && !retried) return api(path,opts,true);
+    const r=await fetchT(path,Object.assign({},opts,{headers:Object.assign({},opts.headers||{},{Authorization:"Bearer "+t})}),ms);
+    if(r.status===401 && !retried) return api(path,opts,true,ms);
     if(r.status===401){ authSet(null); const e=new Error("login"); e.login=true; throw e; }
     return r;
   }

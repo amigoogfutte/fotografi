@@ -39,7 +39,9 @@ Modeller: InsightFace buffalo_s (ansigter, kun til ikke-kommerciel brug) og YOLO
 
 ## ✏️ Rediger
 
-Er [Foto Rediger](https://github.com/amigoogfutte/fotorediger) installeret, kommer der en ✏️-knap under hvert billede. Originalen hentes fra NAS'en og åbnes i Foto Rediger oven på billedet. Filen på NAS'en bliver ikke ændret; det færdige billede gemmes på telefonen.
+Er [Foto Rediger](https://github.com/amigoogfutte/fotorediger) installeret, kommer der en ✏️-knap under hvert billede. Originalen hentes fra NAS'en og åbnes i Foto Rediger oven på billedet. ✏️ øverst åbner Foto Redigers egen forside med dine kladder.
+
+**Gem på NAS'en** lægger det færdige billede som en ny fil ved siden af originalen, fx `IMG_1001-redigeret.jpg`. Originalen og andre filer bliver aldrig overskrevet, og dato og sted følger med. Det kræver, at Home Assistants netværkslager må skrive i mappen.
 
 ## Installation
 
