@@ -254,7 +254,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.8.0";
+  const VERSION = "1.8.1";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -621,7 +621,8 @@
     const gemt=ls.get("fg_kort",null);
     const map=L.map(div,{zoomControl:true, worldCopyJump:true});
     kortObj=map;
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19, attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
+    // Home Assistant sender "Referrer-Policy: no-referrer", men OpenStreetMap afviser kort (403) uden afsender – derfor sættes den her.
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19, referrerPolicy:"strict-origin-when-cross-origin", attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(map);
     const grp=L.markerClusterGroup({chunkedLoading:true, showCoverageOnHover:false, zoomToBoundsOnClick:false, maxClusterRadius:60,
       iconCreateFunction:c=>{ const ms=c.getAllChildMarkers(); let best=ms[0]; for(const x of ms) if(x.options.f.d>best.options.f.d) best=x;
         return L.divIcon({html:`<div class="kpin"><img src="${mini(best.options.f.id)}" loading="lazy"><b>${c.getChildCount()}</b></div>`, className:"", iconSize:[52,52]}); }});
