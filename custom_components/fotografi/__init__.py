@@ -815,7 +815,7 @@ class GrupperView(_View):
                 return self.json_message("Forkert indhold", 400)
             til = obj.get("til") if isinstance(obj.get("til"), str) else None
             navn = obj.get("navn") if isinstance(obj.get("navn"), str) else None
-            res = await self.hass.async_add_executor_job(st.saet, fid, k, til, navn, bool(obj.get("ukendt")), bool(obj.get("forkert")))
+            res = await self.hass.async_add_executor_job(st.saet, fid, k, til, navn, bool(obj.get("ukendt")), bool(obj.get("forkert")), bool(obj.get("fjern")))
             if res is False:
                 return self.json_message("Findes ikke", 404)
             if obj.get("gem"):

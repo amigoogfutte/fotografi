@@ -31,7 +31,8 @@ Tilføjelsen **Fotografi AI** finder ansigter og dyr (hund, kat, hest, fugl, få
 
 - Ens ansigter og ens dyr bliver samlet i grupper. Giv en gruppe et navn, så kan du søge på navnet.
 - **🎓 Lær at kende** viser op til 200 ukendte ansigter eller dyr ét ad gangen. Du svarer med et navn, »Kender ikke« eller »Ikke et dyr«, og bagefter placerer appen selv resten.
-- Har appen taget fejl, så vælg billederne og tryk »Ikke …«.
+- Er et navn forkert på ét billede, så åbn billedet, tryk 👤, tryk på rammen og vælg »✕ Det er ikke … – fjern navnet«.
+- Er flere billeder forkerte, så åbn personen, vælg billederne og tryk »Ikke …«. Hele navnet fjernes under »✏️ Ret navn«.
 
 Installation: Indstillinger → Tilføjelser → Butik → ⋮ → Repositories → tilføj `https://github.com/amigoogfutte/fotografi` → installer **Fotografi AI** og start den. Første gennemgang tager tid på en lille maskine, men den kører i baggrunden.
 

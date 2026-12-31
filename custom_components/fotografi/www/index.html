@@ -254,7 +254,7 @@
 <script>
 (function(){
   "use strict";
-  const VERSION = "1.8.1";
+  const VERSION = "1.8.2";
   const API = "/api/fotografi";
   const $ = id => document.getElementById(id);
   const ls = { get(k,d){ try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }, set(k,v){ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} } };
@@ -842,11 +842,12 @@
     visDialog(d=>{
       const dl=el("datalist",{id:"navneliste"}, andre.map(([,y])=>el("option",{value:y.navn})));
       const inp=el("input",{type:"text",list:"navneliste",value:x.navn||"",placeholder:x.t==="person"?"Fx Nanna":"Fx Bobby",autocomplete:"off"});
-      const gem=async()=>{ const v=inp.value.trim(); if(!v && !x.navn) return; lukDialog(); const j=await grpKald({handling:"navngiv",g,navn:v}); if(j){ toast(v? `Gemt som »${v}«` : "Navnet er fjernet"); if(j.g!==g) gaaTil("#person/"+j.g); else render(false); } };
+      const gem=async()=>{ const v=inp.value.trim(); if(!v && !x.navn) return; lukDialog(); const j=await grpKald({handling:"navngiv",g,navn:v}); if(j){ toast(v? `Gemt som »${v}«` : "Navnet er fjernet"); if(!gruppe(j.g)) gaaTil("#personer"); else if(j.g!==g) gaaTil("#person/"+j.g); else render(false); } };
       inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); gem(); } });
       d.append(el("h2",null, x.t==="person"? "Hvem er det?" : "Hvilket dyr er det?", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")),
         udsnit(x)? el("div",{class:"pers",style:{marginBottom:"10px"}}, el("img",{src:udsnit(x),alt:""}), el("span",{class:"muted"},flertal(x.n,"billede","billeder"))) : null,
         dl, el("div",{class:"felt"}, inp, el("button",{class:"btn primaer lille",type:"button",onclick:gem},"Gem")));
+      if(x.navn) d.append(el("button",{class:"btn",type:"button",style:{width:"100%",marginTop:"10px"},onclick:()=>{ inp.value=""; gem(); }}, `✕ Fjern navnet ${x.navn} fra ${flertal(x.n,"billede","billeder")}`));
       if(andre.length){
         d.append(el("div",{class:"muted",style:{marginTop:"12px"}},"Eller er det en du allerede har navngivet? Så samles de:"));
         for(const [id,y] of andre.slice(0,30)) d.append(el("div",{class:"valg",onclick:async()=>{ lukDialog(); const j=await grpKald({handling:"flet",g,til:id}); if(j){ toast(`Samlet med ${y.navn}`); gaaTil("#person/"+id); } }},
@@ -895,7 +896,8 @@
     visDialog(d=>{
       d.append(el("h2",null, person? "Hvem er det?" : "Hvilket dyr er det?", el("button",{class:"x",type:"button",onclick:lukDialog},"✕")));
       d.append(el("div",{class:"pers",style:{marginBottom:"12px"}}, el("img",{src:API+"/udsnit/"+f.id+"-"+x.k+".jpg",alt:"",style:{width:"88px",height:"88px",borderRadius:person?"50%":"14px"}}),
-        el("span",{class:"muted"}, x.navn? `Appen tror, det er ${x.navn}.` : (person? "Appen kender ikke personen endnu." : `Appen tror, det er en ${x.art||"dyr"}, men ved ikke hvilken.`))));
+        el("span",{class:"muted"}, x.navn? (x.fast? `Du har sagt, det er ${x.navn}.` : `Appen tror, det er ${x.navn}.`) : (person? "Appen kender ikke personen endnu." : `Appen tror, det er en ${x.art||"dyr"}, men ved ikke hvilken.`))));
+      if(x.navn) d.append(el("button",{class:"btn",type:"button",style:{width:"100%",marginBottom:"12px"},onclick:()=>gem({fjern:true},"Navnet er fjernet")}, `✕ Det er ikke ${x.navn} – fjern navnet`));
       const inp=el("input",{type:"text",list:"fundnavne",placeholder:person?"Skriv et navn …":"Hvad hedder dyret?",autocomplete:"off"});
       inp.addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); const v=inp.value.trim(); if(v) gem({navn:v},`Gemt som »${v}«`); } });
       d.append(el("datalist",{id:"fundnavne"}, navne.map(([,y])=>el("option",{value:y.navn}))),
@@ -1083,7 +1085,7 @@
     b.append(el("span",{class:"vt"}, ids.length? flertal(ids.length,"valgt","valgt") : "Tryk på billeder"),
       el("button",{class:"btn lille",type:"button",onclick:()=>{ aktuelListe.forEach(f=>valgte.add(f.id)); opdaterValg(); }},"Alle"),
       el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>{ const alle=ids.every(i=>fav.has(i)); saetFav(ids,!alle); afslutValg(); }},"♥"),
-      (rute.navn==="person" && gruppe(rute.arg))? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ const g=rute.arg, n=gNavn(g,"denne"); const j=await grpKald({handling:"ikke",g,fotos:ids}); if(j){ toast(`Fjernet fra ${n}`); afslutValg(); render(false); } }},"Ikke "+gNavn(rute.arg,"denne")) :
+      (rute.navn==="person" && gruppe(rute.arg))? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ const g=rute.arg, n=gNavn(g,"denne"); const j=await grpKald({handling:"ikke",g,fotos:ids}); if(j){ toast(`Fjernet fra ${n}`); afslutValg(); if(gruppe(g)) render(false); else gaaTil("#personer"); } }},"Ikke "+gNavn(rute.arg,"denne")) :
       alb? el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:async()=>{ await albumKald({id:alb.id, fjern:ids}); toast("Fjernet fra albummet"); afslutValg(); render(false); }},"Fjern fra album")
          : el("button",{class:"btn lille",type:"button",disabled:!ids.length,onclick:()=>vaelgAlbum(ids)},"➕ Album"),
       el("button",{class:"btn lille",type:"button",disabled:!ids.length,title:"Giv søgeord",onclick:()=>soegeordDialog(ids)},"🏷️"),

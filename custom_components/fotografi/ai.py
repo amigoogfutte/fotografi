@@ -193,6 +193,17 @@ class AiStyring:
             self._c[g] = _norm(self._c[g] * n - e)
         self.grupper[g]["n"] = max(0, n - 1)
 
+    def _ryd_tom(self, g: str | None) -> None:
+        """Glem en gruppe, når det sidste fund er flyttet – ellers får nye billeder stadig det forkerte navn."""
+        if not g or g not in self.grupper:
+            return
+        for a in self.ai.values():
+            for d in (a.get("a") or []) + (a.get("y") or []):
+                if d.get("g") == g:
+                    return
+        self.grupper.pop(g, None)
+        self._c.pop(g, None)
+
     def _indsaet(self, fid: str, rec: dict, res: dict) -> None:
         with self.foto._laas:
             gammel = self.ai.get(fid)
@@ -215,16 +226,20 @@ class AiStyring:
         with self.foto._laas:
             if g not in self.grupper:
                 return None
-            if not navn:
+            if not navn:  # fjern navnet igen – fundene må så gerne spørges om på ny
                 self.grupper[g]["navn"] = None
-                return g
-            typ = self.grupper[g]["t"]
-            anden = next((x for x, v in self.grupper.items() if x != g and v["t"] == typ and (v.get("navn") or "").lower() == navn.lower()), None)
-            if anden:
-                self._flet(g, anden)
-                g = anden
-            self.grupper[g]["navn"] = navn
-            self.grupper[g].pop("skjult", None)
+                for a in self.ai.values():
+                    for d in (a.get("a") or []) + (a.get("y") or []):
+                        if d.get("g") == g:
+                            d.pop("fast", None)
+            else:
+                typ = self.grupper[g]["t"]
+                anden = next((x for x, v in self.grupper.items() if x != g and v["t"] == typ and (v.get("navn") or "").lower() == navn.lower()), None)
+                if anden:
+                    self._flet(g, anden)
+                    g = anden
+                self.grupper[g]["navn"] = navn
+                self.grupper[g].pop("skjult", None)
         self.gem()
         self.foto._aendret()
         return g
@@ -238,6 +253,8 @@ class AiStyring:
             for d in (a.get("a") or []) + (a.get("y") or []):
                 if d.get("g") == fra:
                     d["g"] = til
+                if d.get("ikke"):  # "det er ikke …" skal også gælde den samlede gruppe
+                    d["ikke"] = sorted({til if x == fra else x for x in d["ikke"]} - {d.get("g")})
         self.grupper.pop(fra, None)
         self._c.pop(fra, None)
 
@@ -271,7 +288,9 @@ class AiStyring:
                     ikke = set(d.get("ikke") or []) | {g}
                     d["ikke"] = sorted(ikke)
                     d["g"] = self._placer(typ, e, ikke)
+                    d.pop("fast", None)
                     antal += 1
+            self._ryd_tom(g)
         self.gem()
         self.foto._aendret()
         return antal
@@ -322,8 +341,9 @@ class AiStyring:
         except (KeyError, IndexError, ValueError, TypeError):
             return None
 
-    def saet(self, fid: str, k: str, til: str | None = None, navn: str | None = None, ukendt: bool = False, forkert: bool = False) -> str | bool:
-        """Svar på ét fund: hvem det er (til/navn), 'kender ikke' eller 'ikke et ansigt/dyr'."""
+    def saet(self, fid: str, k: str, til: str | None = None, navn: str | None = None, ukendt: bool = False, forkert: bool = False,
+             fjern: bool = False) -> str | bool:
+        """Svar på ét fund: hvem det er (til/navn), 'kender ikke', 'ikke et ansigt/dyr' eller fjern et forkert navn."""
         with self.foto._laas:
             d = self._fund(fid, k)
             if d is None:
@@ -332,12 +352,26 @@ class AiStyring:
                 d["ukendt"] = True
                 return True
             e = _vec(d["e"])
-            self._fjern_fra_gruppe(d.get("g"), e)
+            typ = "person" if k[0] == "a" else d.get("art") or "hund"
+            gl = d.get("g")
+            if fjern:
+                if not gl:
+                    return False
+                self._fjern_fra_gruppe(gl, e)
+                ikke = set(d.get("ikke") or []) | {gl}
+                d["ikke"] = sorted(ikke)
+                # fundet skal stå uden navn bagefter – ikke straks få en andens
+                d["g"] = self._placer(typ, e, ikke | {g for g, v in self.grupper.items() if v.get("navn")})
+                d.pop("fast", None)
+                d.pop("ukendt", None)
+                self._ryd_tom(gl)
+                return d["g"]
+            self._fjern_fra_gruppe(gl, e)
             if forkert:
                 d["g"] = None
                 d["skjult"] = True
+                self._ryd_tom(gl)
                 return True
-            typ = "person" if k[0] == "a" else d.get("art") or "hund"
             if navn:
                 navn = " ".join(navn.split())[:40]
                 til = next((g for g, v in self.grupper.items() if (v.get("navn") or "").lower() == navn.lower()
@@ -355,6 +389,10 @@ class AiStyring:
             d["g"] = til
             d["fast"] = True
             d.pop("ukendt", None)
+            if d.get("ikke"):
+                d["ikke"] = [x for x in d["ikke"] if x != til]
+            if gl != til:
+                self._ryd_tom(gl)
             return til
 
     def omplacer(self) -> int:
